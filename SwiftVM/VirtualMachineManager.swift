@@ -23,6 +23,11 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
 
     private var virtualMachine: VZVirtualMachine?
     private var windowController: VMWindowController?
+    /// The bundle's run lock, held while this window runs the VM. Shared with the `swiftvm`
+    /// CLI and other windows, so two processes never open the same Disk.img.
+    private var runLock: BundleRunLock?
+    /// Catches stops that skip the delegate, e.g. `vm.stop()` when the window is closed.
+    private var stateObservation: NSKeyValueObservation?
 
     // "bundleURL" key kept for migration from older builds only.
     private static let bundleBookmarkKey = "bundleBookmark"
@@ -79,6 +84,10 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
     }
 
     func deleteBundle() {
+        guard !bundle.isRunLocked else {
+            showError(BundleInUseError(bundle: bundle))
+            return
+        }
         try? bundle.delete()
     }
 
@@ -97,6 +106,10 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
     }
 
     func moveBundle() {
+        guard !bundle.isRunLocked else {
+            showError(BundleInUseError(bundle: bundle))
+            return
+        }
         let panel = NSSavePanel()
         panel.title = "Move VM Bundle"
         panel.message = "Choose a new name and location for \"\(bundle.displayName)\"."
@@ -220,11 +233,13 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         do {
             try bundle.create(config: vmConfig)
             Self.saveBookmark(for: bundle.url)
+            try takeRunLock()
             try bundle.saveConfig(vmConfig)
             let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: isoURL, vmConfig: vmConfig)
             launch(configuration: config)
         } catch {
             isStarting = false
+            runLock = nil
             try? bundle.delete()
             showError(error)
         }
@@ -233,18 +248,34 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
     private func boot() {
         isStarting = true
         do {
+            try takeRunLock()
             let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: nil, vmConfig: vmConfig)
             launch(configuration: config)
         } catch {
             isStarting = false
+            runLock = nil
             showError(error)
         }
+    }
+
+    /// Take the bundle's run lock, or throw if the CLI or another window is running it.
+    private func takeRunLock() throws {
+        guard let lock = try bundle.acquireRunLock() else {
+            throw BundleInUseError(bundle: bundle)
+        }
+        runLock = lock
     }
 
     private func launch(configuration: VZVirtualMachineConfiguration) {
         let vm = VZVirtualMachine(configuration: configuration)
         vm.delegate = self
         virtualMachine = vm
+        stateObservation = vm.observe(\.state) { [weak self] vm, _ in
+            guard vm.state == .stopped || vm.state == .error else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.virtualMachineDidEnd(vm) }
+            }
+        }
 
         let wc = VMWindowController(virtualMachine: vm, displayName: bundle.displayName)
         windowController = wc
@@ -254,13 +285,24 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
             guard let self else { return }
             self.isStarting = false
             if case .failure(let error) = result {
-                self.virtualMachine = nil
-                self.windowController = nil
+                self.virtualMachineDidEnd(vm)
                 self.showError(error)
             } else {
                 self.isRunning = true
             }
         }
+    }
+
+    /// Reset after the VM stops, by whatever path, and release the bundle's run lock.
+    /// Ignores calls for a VM this manager has already moved on from.
+    private func virtualMachineDidEnd(_ vm: VZVirtualMachine) {
+        guard virtualMachine === vm else { return }
+        windowController?.window?.close()
+        stateObservation = nil
+        virtualMachine = nil
+        windowController = nil
+        runLock = nil
+        isRunning = false
     }
 
     private func showError(_ error: Error) {
@@ -281,19 +323,13 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
 
     nonisolated func guestDidStop(_ virtualMachine: VZVirtualMachine) {
         MainActor.assumeIsolated {
-            self.windowController?.window?.close()
-            self.virtualMachine = nil
-            self.windowController = nil
-            self.isRunning = false
+            self.virtualMachineDidEnd(virtualMachine)
         }
     }
 
     nonisolated func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
         MainActor.assumeIsolated {
-            self.windowController?.window?.close()
-            self.virtualMachine = nil
-            self.windowController = nil
-            self.isRunning = false
+            self.virtualMachineDidEnd(virtualMachine)
             self.showError(error)
         }
     }
@@ -304,5 +340,16 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         attachmentWasDisconnectedWithError error: Error
     ) {
         print("Network attachment disconnected: \(error.localizedDescription)")
+    }
+}
+
+/// Another process (the `swiftvm` CLI or another SwiftVM window) holds the bundle's run lock.
+struct BundleInUseError: LocalizedError {
+    let bundle: VMBundle
+
+    var errorDescription: String? {
+        "\u{201C}\(bundle.displayName)\u{201D} is already running, in another SwiftVM window "
+            + "or under the swiftvm command-line tool. Stop it there first "
+            + "(for example: swiftvm stop \"\(bundle.url.path)\")."
     }
 }

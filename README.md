@@ -125,7 +125,7 @@ Use the script in `scripts/void-linux/` to start the VM without a window — int
 ./scripts/void-linux/run.sh "My Other VM"    # uses ~/My Other VM.bundle
 ```
 
-The script compiles the Swift CLI tool on first run and caches the binary as `.swiftvm-cli`. It recompiles automatically if `main.swift` changes. Press **Ctrl+C** to stop the VM gracefully.
+The script is a wrapper around `swiftvm run`: it builds the `swiftvm` command-line tool with `make cli` (to `build/swiftvm`) when its sources have changed, then runs the bundle in the foreground with the settings from its `Config.json`. Press **Ctrl+C** to ask the guest to shut down; press it again to power off. The guest's serial console is written to `console.log` in the bundle. Run `build/swiftvm help` for the other commands (background start/stop, status, IP lookup, clone, configure, destroy).
 
 Find the VM's IP address:
 

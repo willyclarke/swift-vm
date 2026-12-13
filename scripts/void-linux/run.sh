@@ -1,22 +1,15 @@
 #!/bin/bash
-# Run the Void Linux VM headlessly — no window, interact via SSH.
+# Run a VM headlessly — no window, interact via SSH.
 # Usage: ./run.sh [bundle-name]
 #   bundle-name defaults to "Linux VM" (~/Linux VM.bundle)
 #
-# First run compiles the Swift CLI tool and caches the binary.
-# Subsequent runs use the cached binary unless source changes.
+# Wrapper around `swiftvm run`. Builds the swiftvm CLI (make cli) first if its
+# sources changed. Ctrl+C asks the guest to shut down; press it again to power off.
 
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN="$SCRIPT_DIR/.swiftvm-cli"
-ENTITLEMENTS="$SCRIPT_DIR/SwiftVMCLI.entitlements"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+NAME="${*:-Linux VM}"
 
-if [ ! -f "$BIN" ] || [ "$SCRIPT_DIR/main.swift" -nt "$BIN" ]; then
-    echo "Compiling CLI tool…"
-    swiftc -framework Virtualization "$SCRIPT_DIR/main.swift" -o "$BIN"
-    codesign --entitlements "$ENTITLEMENTS" -s - "$BIN"
-    echo "Done."
-fi
-
-exec "$BIN" "$@"
+make -s -C "$REPO" cli
+exec "$REPO/build/swiftvm" run "$HOME/$NAME.bundle"

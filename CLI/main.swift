@@ -11,7 +11,12 @@ let usage = """
     Usage: swiftvm <command> [options]
 
     Commands:
-      run <bundle>                          Run the VM in the foreground until the guest stops
+      create <source-dir> <bundle>          Clone a box directory or bundle into a new bundle
+                                            with a fresh machine identity
+      configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync automatic|fsync|none]
+                                            Change settings; unspecified ones are kept
+      destroy <bundle>                      Delete a stopped bundle
+      run <bundle>                        Run the VM in the foreground until the guest stops
       start <bundle> [--timeout S]          Start the VM in the background (default timeout 30 s)
       stop <bundle> [--timeout S] [--force] Shut the guest down, powering off after the
                                             timeout (default 60 s); --force powers off at once
@@ -28,6 +33,9 @@ func runMain() throws {
     let command = args.removeFirst()
 
     switch command {
+    case "create": try BundleCommands.create(args)
+    case "configure": try BundleCommands.configure(args)
+    case "destroy": try BundleCommands.destroy(args)
     case "run": try RunCommand.main(args)
     case "start": try ControlCommands.start(args)
     case "stop": try ControlCommands.stop(args)
