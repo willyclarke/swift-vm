@@ -3,8 +3,8 @@
 #
 # Usage: scripts/make-box.sh <bundle> <output.box> [--cpus N] [--memory-gb N]
 #
-# The box holds metadata.json, Disk.img, NVRAM and a Config.json with only the
-# machine defaults (CPU, memory, disk sync). Shared folders, bridged and PROFINET
+# The box holds metadata.json, Disk.img, NVRAM, a Config.json with only the
+# machine defaults (CPU, memory, disk sync) and a Vagrantfile with box defaults. Shared folders, bridged and PROFINET
 # settings, MachineIdentifier, MAC files and runtime files are left out:
 # `swiftvm create` gives each machine its own identity.
 #
@@ -72,9 +72,20 @@ printf '{"provider": "swiftvm", "architecture": "%s"}\n' "$ARCH" > "$STAGE/metad
 printf '{"cpuCount": %s, "memoryGB": %s, "diskSizeGB": %s, "diskSyncMode": "%s", "sharedFolders": []}\n' \
     "$CPUS" "$MEMORY_GB" "$DISK_GB" "$DISK_SYNC" > "$STAGE/Config.json"
 
+# Box defaults merged into every Vagrantfile that uses the box. On macOS Vagrant
+# otherwise picks SMB for synced folders (higher priority than rsync, and
+# /usr/sbin/sharing makes it look usable), which needs credentials and cifs-utils.
+cat > "$STAGE/Vagrantfile" <<'EOF'
+# Defaults for boxes of the SwiftVM provider; a project's Vagrantfile overrides them.
+Vagrant.configure("2") do |config|
+  # SwiftVM has no synced folder driver of its own yet (virtiofs is planned); use rsync.
+  config.vm.allowed_synced_folder_types = [:rsync]
+end
+EOF
+
 echo "Packaging $BUNDLE ($CPUS CPUs, $MEMORY_GB GB, $ARCH) ..."
 # bsdtar reads the sparse Disk.img hole-aware, and gzip shrinks what remains.
-tar -czf "$OUT" -C "$STAGE" metadata.json Config.json -C "$BUNDLE" Disk.img NVRAM
+tar -czf "$OUT" -C "$STAGE" metadata.json Config.json Vagrantfile -C "$BUNDLE" Disk.img NVRAM
 
 echo "Created $OUT ($(du -h "$OUT" | cut -f1))"
 echo "Add it with: vagrant box add --name void-arm64 \"$OUT\""

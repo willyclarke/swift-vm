@@ -25,3 +25,6 @@ scripts/**/.swiftvm-cli
 
 # macOS
 .DS_Store
+
+# Built Vagrant plugin gems
+vagrant/vagrant-swiftvm/*.gem

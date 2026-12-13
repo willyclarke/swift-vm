@@ -306,8 +306,12 @@ end
 
 Names in italics are classes in this plugin; the rest are Vagrant built-ins.
 
-Synced folders: nothing provider-specific in v1. Vagrant falls back to rsync, which
-needs `rsync` in the guest (section 6).
+Synced folders: nothing provider-specific in v1, but Vagrant does **not** fall back
+to rsync on its own. On macOS it picks SMB first (priority 7 against rsync's 5, and
+`/usr/sbin/sharing` makes it look usable), which asks for credentials and needs
+`cifs-utils` in the guest. So the box ships a `Vagrantfile` (written by
+`scripts/make-box.sh`) with `config.vm.allowed_synced_folder_types = [:rsync]`.
+rsync needs `rsync` in the guest (section 6).
 
 ## 8. Implementation phases
 
@@ -352,6 +356,14 @@ Vagrant:
 - `vagrant up` with the VPN from `CLAUDE.md` connected: fails with a clear message
   inside the timeout.
 
+*Phase 4 results (Vagrant 2.4.9, macOS 26):* everything above passes except
+guest-to-guest ping. Two machines come up with different IPs and each reaches the
+Mac and the internet, but not each other: VZ NAT adds every VM to `bridge100` as a
+`PRIVATE` member, and private bridge members cannot exchange frames (ARP stays
+`INCOMPLETE`). This holds for app-started VMs too and is not something the provider
+can change; guest-to-guest traffic needs a shared second network (section 10). The
+VPN test was not run.
+
 ## 10. Later versions
 
 - **virtiofs synced folders.** A synced-folder plugin that writes `sharedFolders`
@@ -360,6 +372,8 @@ Vagrant:
 - **PROFINET segment across processes.** Replace the in-process hub with a small
   daemon on a UNIX datagram socket (or `socket_vmnet`) that both the app and CLI VMs
   attach to. This would let a Vagrantfile describe a multi-VM PROFINET test bench.
+  It would also give Vagrant machines the guest-to-guest network that NAT does not
+  (section 9), e.g. as a `config.vm.network "private_network"` mapped to that segment.
 - `vagrant suspend`/`resume` through `saveMachineStateTo` / `restoreMachineStateFrom`.
 - `swiftvm package` and `vagrant package`.
 - `v.gui = true` to open the VM in the app.
@@ -394,5 +408,8 @@ Vagrant:
    Vagrant calls `ssh_info` again while WaitForCommunicator retries, so it should
    recover; verify in phase 4. Possible fix: prefer leases whose grant time
    (`lease` minus bootpd's lease time, 86400 s by default) is after the run started.
+   *Phase 4:* not hit. With `clientid` a machine keeps its address across `halt`/`up`
+   and `reload`, so the first answer is already right; left open for guests that
+   change client identifier between boots.
 6. **Memory unit.** `memory_gb` is unusual for Vagrant (other providers use MB).
    Alternative: change `VMConfig` to MB with a migration. Kept as GB for v1.

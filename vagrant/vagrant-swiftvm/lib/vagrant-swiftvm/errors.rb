@@ -1,0 +1,25 @@
+module VagrantPlugins
+  module SwiftVM
+    module Errors
+      class SwiftVMError < Vagrant::Errors::VagrantError
+        error_namespace("vagrant_swiftvm.errors")
+      end
+
+      class MacOSRequired < SwiftVMError
+        error_key(:macos_required)
+      end
+
+      class CLINotFound < SwiftVMError
+        error_key(:cli_not_found)
+      end
+
+      class CommandFailed < SwiftVMError
+        error_key(:command_failed)
+      end
+
+      class IPTimeout < SwiftVMError
+        error_key(:ip_timeout)
+      end
+    end
+  end
+end

@@ -24,7 +24,10 @@ CLI_TARGET       := $(shell uname -m)-apple-macos14
 
 BOX              ?= $(BUILD_DIR)/void-arm64.box
 
-.PHONY: build build-bridged install dmg notarize clean help cli install-cli box
+PLUGIN_DIR       := vagrant/vagrant-swiftvm
+PLUGIN_VERSION    = $(shell sed -n 's/.*VERSION = "\(.*\)"/\1/p' $(PLUGIN_DIR)/lib/vagrant-swiftvm/version.rb)
+
+.PHONY: build build-bridged install dmg notarize clean help cli install-cli box plugin
 
 help:
 	@echo "Targets:"
@@ -38,6 +41,7 @@ help:
 	@echo "  install-cli   — build and copy swiftvm to PREFIX/bin (default /usr/local)"
 	@echo "  box           — package a stopped bundle as a Vagrant box:"
 	@echo "                  make box BUNDLE=\"path/to/VM.bundle\" [BOX=$(BOX)]"
+	@echo "  plugin        — build the vagrant-swiftvm gem and install it into Vagrant"
 	@echo "  clean         — remove all build artefacts"
 
 ## Compile a Release build (NAT networking, default entitlements).
@@ -118,6 +122,11 @@ install-cli: cli
 box: cli
 	@test -n "$(BUNDLE)" || { echo 'usage: make box BUNDLE="path/to/VM.bundle" [BOX=out.box]'; exit 2; }
 	scripts/make-box.sh "$(BUNDLE)" "$(BOX)"
+
+## Build the Vagrant provider gem and (re)install it into Vagrant.
+plugin:
+	cd "$(PLUGIN_DIR)" && gem build vagrant-swiftvm.gemspec
+	vagrant plugin install "$(PLUGIN_DIR)/vagrant-swiftvm-$(PLUGIN_VERSION).gem"
 
 _update-build-info:
 	@bash scripts/update-build-info.sh

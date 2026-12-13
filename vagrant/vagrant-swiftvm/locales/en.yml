@@ -1,0 +1,47 @@
+en:
+  vagrant_swiftvm:
+    creating: "Creating the VM from box '%{box}' (copy-on-write clone)..."
+    configuring: "Configuring the VM..."
+    starting: "Starting the VM..."
+    stopping: "Stopping the VM..."
+    powering_off: "Powering off the VM..."
+    destroying: "Deleting the VM bundle..."
+    waiting_for_ip: "Waiting for the VM to get an IP address..."
+    ip_found: "IP address: %{ip}"
+    already_running: "The VM is already running."
+    not_created: "The VM is not created. Run `vagrant up` first."
+    not_running: "The VM is not running. Run `vagrant up` to start it."
+    will_not_destroy: "The VM will not be destroyed, since the confirmation was declined."
+
+    states:
+      short_not_created: "not created"
+      long_not_created: |-
+        The environment has not yet been created. Run `vagrant up` to create it.
+      short_running: "running"
+      long_running: |-
+        The VM is running. To stop it, run `vagrant halt`; to delete it,
+        `vagrant destroy`.
+      short_stopped: "stopped"
+      long_stopped: |-
+        The VM is stopped. Run `vagrant up` to start it.
+
+    errors:
+      macos_required: |-
+        The SwiftVM provider only runs on macOS, because it uses Apple's
+        Virtualization framework.
+      cli_not_found: |-
+        The swiftvm command-line tool was not found (cli = "%{cli}"). Build and
+        install it from the SwiftVM repository with `make install-cli`, or point
+        `v.cli` at it in the Vagrantfile.
+      command_failed: |-
+        `swiftvm %{command}` failed with exit code %{code}:
+
+        %{stderr}
+      ip_timeout: |-
+        The VM did not get an IP address within %{timeout} seconds.
+
+        If the guest has no network, check for a VPN on the Mac first: a
+        connected VPN can block the NAT bridge (bridge100, 192.168.64.0/24), so
+        the guest's DHCP request never reaches the Mac. Disconnect it or allow
+        LAN traffic, then run `vagrant reload`. The guest's console output is in
+        .vagrant/machines/<name>/swiftvm/vm.bundle/console.log.
