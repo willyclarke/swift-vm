@@ -1,18 +1,27 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with
+code in this repository.
 
 ## Project Goal
 
-A macOS app that creates and runs GUI Linux (and macOS) virtual machines using Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). The user owns all source code. Apple's sample project lives in `apple-examples/` as a reference.
+A macOS app that creates and runs GUI Linux (and macOS) virtual machines using
+Apple's [Virtualization
+framework](https://developer.apple.com/documentation/virtualization).
+The user owns all source code.
+Apple's sample project lives in `apple-examples/` as a reference.
 
 Besides the app, the repo has:
 
-- **`swiftvm`** (`CLI/`): a headless command-line tool that runs bundles without a window.
-- **`vagrant-swiftvm`** (`vagrant/vagrant-swiftvm/`): a Vagrant provider plugin (Ruby) that drives `swiftvm`.
-- **Box tooling**: `postinstall/void-linux/vagrant.sh` (prepares and seals a guest) and `scripts/make-box.sh` (packages a bundle as a box).
+- **`swiftvm`** (`CLI/`): a headless command-line tool that runs bundles without
+  a window.
+- **`vagrant-swiftvm`** (`vagrant/vagrant-swiftvm/`):
+  a Vagrant provider plugin (Ruby) that drives `swiftvm`.
+- **Box tooling**: `postinstall/void-linux/vagrant.sh` (prepares and seals a
+  guest) and `scripts/make-box.sh` (packages a bundle as a box).
 
-The design, contracts (exit codes, runtime files) and test results are in `docs/vagrant-provider-spec.md`.
+The design, contracts (exit codes, runtime files) and test results are in
+`docs/vagrant-provider-spec.md`.
 
 ## Build & Run
 
@@ -29,7 +38,8 @@ open build/Debug/SwiftVM.app
 xcodebuild test -project SwiftVM.xcodeproj -scheme SwiftVM
 ```
 
-Command-line tool, Vagrant plugin and box (see the README for details):
+Command-line tool, Vagrant plugin and box (details in `docs/cli.md` and
+`docs/vagrant.md`):
 
 ```bash
 make cli                                  # build/swiftvm (swiftc + ad-hoc codesign; no Xcode target)
@@ -38,11 +48,14 @@ make plugin                               # gem build + vagrant plugin install
 make box BUNDLE="<stopped, sealed bundle>"  # build/void-arm64.box
 ```
 
-The app requires a **Developer Team ID** set in Signing & Capabilities to satisfy the `com.apple.security.virtualization` entitlement. Without a signed team, the VM will fail to start at runtime.
+The app requires a **Developer Team ID** set in Signing & Capabilities to
+satisfy the `com.apple.security.virtualization` entitlement.
+Without a signed team, the VM will fail to start at runtime.
 
 ## Required Entitlement
 
-Every target that creates a `VZVirtualMachine` must have this entitlement in its `.entitlements` file:
+Every target that creates a `VZVirtualMachine` must have this entitlement in its
+`.entitlements` file:
 
 ```xml
 <key>com.apple.security.virtualization</key>
@@ -51,39 +64,67 @@ Every target that creates a `VZVirtualMachine` must have this entitlement in its
 
 ## Bridged Networking (Optional)
 
-The Network picker in the UI supports bridging the VM's NIC directly to a Mac interface using `VZBridgedNetworkDeviceAttachment`. This requires an additional restricted entitlement (`com.apple.vm.networking`) that must be explicitly approved by Apple — it is **not** included in `SwiftVM.entitlements` by default, so the app launches and runs normally for all developers using NAT.
+The Network picker in the UI supports bridging the VM's NIC directly to a Mac
+interface using `VZBridgedNetworkDeviceAttachment`.
+This requires an additional restricted entitlement (`com.apple.vm.networking`)
+that must be explicitly approved by Apple —
+it is **not** included in `SwiftVM.entitlements` by default,
+so the app launches and runs normally for all developers using NAT.
 
 To enable bridged networking after receiving Apple's approval:
 
 1. In Xcode, go to the target's **Signing & Capabilities** settings
-2. Change **Code Signing Entitlements** from `SwiftVM/SwiftVM.entitlements` to `SwiftVM/SwiftVM-Bridged.entitlements`
+2. Change **Code Signing Entitlements** from `SwiftVM/SwiftVM.entitlements` to
+   `SwiftVM/SwiftVM-Bridged.entitlements`
 
-`SwiftVM-Bridged.entitlements` is checked into the repo and already contains both entitlements. Do not commit this change — keep it as a local override.
+`SwiftVM-Bridged.entitlements` is checked into the repo and already contains
+both entitlements.
+Do not commit this change — keep it as a local override.
 
-To request `com.apple.vm.networking` from Apple, visit `developer.apple.com` and use the entitlement request contact form. Mention that the app uses `VZBridgedNetworkDeviceAttachment` from the Virtualization framework and that `com.apple.security.virtualization` is already approved.
+To request `com.apple.vm.networking` from Apple,
+visit `developer.apple.com` and use the entitlement request contact form.
+Mention that the app uses `VZBridgedNetworkDeviceAttachment` from the
+Virtualization framework and that `com.apple.security.virtualization` is already
+approved.
 
 ## Troubleshooting: Guest Has No Network
 
-If a guest on NAT gets no address, check for a VPN on the Mac first. A connected ProtonVPN (WireGuard `utun` default route) blocks traffic on the NAT bridge (`bridge100`, 192.168.64.0/24): the guest's DHCP request never reaches the Mac's `bootpd`, so the guest has no IP. Disconnect the VPN, or enable its "Allow LAN connections" (kill switch off) or split tunneling for 192.168.64.0/24, then restart the guest's DHCP client (Void Linux: `sudo sv restart dhcpcd`).
+If a guest on NAT gets no address, check for a VPN on the Mac first.
+A connected ProtonVPN (WireGuard `utun` default route) blocks traffic on the NAT
+bridge (`bridge100`, 192.168.64.0/24):
+the guest's DHCP request never reaches the Mac's `bootpd`,
+so the guest has no IP.
+Disconnect the VPN, or enable its "Allow LAN connections" (kill switch off) or
+split tunneling for 192.168.64.0/24,
+then restart the guest's DHCP client (Void Linux: `sudo sv restart dhcpcd`).
 
-Host-side checks: `ifconfig bridge100` should list a `vmenet` member; `/var/db/dhcpd_leases` shows the guest's lease, matched by the MAC in the bundle's `MACAddress` file.
+Host-side checks: `ifconfig bridge100` should list a `vmenet` member;
+`/var/db/dhcpd_leases` shows the guest's lease,
+matched by the MAC in the bundle's `MACAddress` file.
 
 ## Virtualization Framework Architecture
 
 The core pipeline for any VM:
 
-1. **Configure** — build a `VZVirtualMachineConfiguration` with CPU count, memory, platform, bootloader, storage, network, graphics, audio, input devices.
-2. **Validate** — call `configuration.validate()` before instantiating (throws on misconfiguration).
-3. **Instantiate** — `VZVirtualMachine(configuration:)` — must be done on the main queue.
-4. **Display** — assign to a `VZVirtualMachineView` and set `automaticallyReconfiguresDisplay = true` (macOS 14+).
+1. **Configure** — build a `VZVirtualMachineConfiguration` with CPU count,
+   memory, platform, bootloader, storage, network, graphics, audio,
+   input devices.
+2. **Validate** — call `configuration.validate()` before instantiating (throws
+   on misconfiguration).
+3. **Instantiate** — `VZVirtualMachine(configuration:)` —
+   must be done on the main queue.
+4. **Display** — assign to a `VZVirtualMachineView` and set
+   `automaticallyReconfiguresDisplay = true` (macOS 14+).
 5. **Start** — `virtualMachine.start(completionHandler:)` — runs the guest OS.
-6. **Delegate** — implement `VZVirtualMachineDelegate` to handle `guestDidStop` and `didStopWithError`.
+6. **Delegate** — implement `VZVirtualMachineDelegate` to handle `guestDidStop`
+   and `didStopWithError`.
 
 `VZVirtualMachine` operations must run on the **main queue**.
 
 ## VM Bundle Layout
 
-Each Linux VM is persisted as a bundle directory (e.g. `~/GUI Linux VM.bundle/`):
+Each Linux VM is persisted as a bundle directory (e.g.
+`~/GUI Linux VM.bundle/`):
 
 | File | Contents |
 |------|----------|
@@ -95,10 +136,15 @@ Each Linux VM is persisted as a bundle directory (e.g. `~/GUI Linux VM.bundle/`)
 | `swiftvm.lock` | Run lock (`flock`), held by whichever process runs the VM: the app or `swiftvm run` |
 | `swiftvm.pid`, `swiftvm.state`, `swiftvm.log`, `console.log` | CLI runtime files (pid, `starting`/`running`, background output, serial console) |
 
-`VMBundle.clone(from:)` copies only `Disk.img`, `NVRAM` and `Config.json` and writes a new `MachineIdentifier`; MAC and runtime files are never copied.
+`VMBundle.clone(from:)` copies only `Disk.img`,
+`NVRAM` and `Config.json` and writes a new `MachineIdentifier`;
+MAC and runtime files are never copied.
 
-**First boot (install):** create a new `MachineIdentifier` + `VZEFIVariableStore`, attach the ISO as a `VZUSBMassStorageDeviceConfiguration`.  
-**Subsequent boots:** load existing `MachineIdentifier` + `VZEFIVariableStore` from disk; no ISO needed.
+**First boot (install):** create a new `MachineIdentifier` +
+`VZEFIVariableStore`, attach the ISO as a `VZUSBMassStorageDeviceConfiguration`.
+
+**Subsequent boots:** load existing `MachineIdentifier` + `VZEFIVariableStore`
+from disk; no ISO needed.
 
 ## Key Device Configurations (Linux)
 
@@ -116,18 +162,49 @@ Each Linux VM is persisted as a bundle directory (e.g. `~/GUI Linux VM.bundle/`)
 
 ## Architecture Notes for This Project
 
-- The Apple sample puts everything in `AppDelegate` — for a production app, extract VM lifecycle into a dedicated `VirtualMachineManager` (or `@Observable` model) so the UI layer stays thin.
-- To support multiple VMs simultaneously, each `VZVirtualMachine` needs its own bundle path, configuration, and view.
-- `VZVirtualMachineView` is an `NSView` subclass — embed it in SwiftUI via `NSViewRepresentable` if building a SwiftUI app.
-- CPU count defaults to `processorCount - 1`; memory defaults to 4 GiB — both must stay within `VZVirtualMachineConfiguration.minimumAllowed*` / `maximumAllowed*` bounds.
-- ISO architecture must match host: `aarch64`/`arm64` on Apple silicon, `x86_64`/`amd64` on Intel.
-- **Code shared with the CLI.** `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`, `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift` and `BuildInfo.swift`. Keep those files free of AppKit/SwiftUI, and add any new file the CLI needs to `CLI_SOURCES` in the `Makefile`. Check both builds after changing them.
-- **Headless mode.** `VMConfigurationBuilder.build(..., headless: true)` (CLI) leaves out graphics, audio, input and SPICE, adds a serial console to `console.log`, and skips the PROFINET NIC (its hub is in-process) and the bridged NIC without the entitlement.
-- **Run lock.** `VirtualMachineManager` takes `bundle.acquireRunLock()` before boot/install and releases it on every stop path (it watches `vm.state`, since `vm.stop()` does not call the delegate). Never run a bundle without the lock: two processes on one `Disk.img` corrupt it.
-- **CLI contract.** stdout carries only results; exit codes 0 ok, 1 error, 2 usage, 3 not ready, 4 wrong state. The Vagrant plugin depends on these and on `status` printing `running`/`stopped`/`not_created`.
-- **NAT isolates guests.** VZ NAT adds each VM to `bridge100` as a `PRIVATE` member, so guests reach the Mac and the internet but not each other. Guest-to-guest traffic needs the PROFINET NIC (app, same process) or a future shared network.
+- The Apple sample puts everything in `AppDelegate` —
+  for a production app, extract VM lifecycle into a dedicated
+  `VirtualMachineManager` (or `@Observable` model) so the UI layer stays thin.
+- To support multiple VMs simultaneously,
+  each `VZVirtualMachine` needs its own bundle path, configuration, and view.
+- `VZVirtualMachineView` is an `NSView` subclass —
+  embed it in SwiftUI via `NSViewRepresentable` if building a SwiftUI app.
+- CPU count defaults to `processorCount - 1`; memory defaults to 4 GiB —
+  both must stay within `VZVirtualMachineConfiguration.minimumAllowed*` /
+  `maximumAllowed*` bounds.
+- ISO architecture must match host: `aarch64`/`arm64` on Apple silicon,
+  `x86_64`/`amd64` on Intel.
+- **Code shared with the CLI.**
+  `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`,
+  `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift` and `BuildInfo.swift`.
+  Keep those files free of AppKit/SwiftUI,
+  and add any new file the CLI needs to `CLI_SOURCES` in the `Makefile`.
+  Check both builds after changing them.
+- **Headless mode.**
+  `VMConfigurationBuilder.build(..., headless: true)` (CLI) leaves out graphics,
+  audio, input and SPICE, adds a serial console to `console.log`,
+  and skips the PROFINET NIC (its hub is in-process) and the bridged NIC without
+  the entitlement.
+- **Run lock.**
+  `VirtualMachineManager` takes `bundle.acquireRunLock()` before boot/install
+  and releases it on every stop path (it watches `vm.state`,
+  since `vm.stop()` does not call the delegate).
+  Never run a bundle without the lock:
+  two processes on one `Disk.img` corrupt it.
+- **CLI contract.**
+  stdout carries only results; exit codes 0 ok, 1 error, 2 usage, 3 not ready,
+  4 wrong state.
+  The Vagrant plugin depends on these and on `status` printing
+  `running`/`stopped`/`not_created`.
+- **NAT isolates guests.**
+  VZ NAT adds each VM to `bridge100` as a `PRIVATE` member,
+  so guests reach the Mac and the internet but not each other.
+  Guest-to-guest traffic needs the PROFINET NIC (app,
+  same process) or a future shared network.
 
 ## Reference
 
-- Apple sample code: `apple-examples/GUILinuxVirtualMachineSampleApp/AppDelegate.swift`
-- Apple documentation: https://developer.apple.com/documentation/virtualization
+- Apple sample code:
+  `apple-examples/GUILinuxVirtualMachineSampleApp/AppDelegate.swift`
+- Apple documentation:
+  <https://developer.apple.com/documentation/virtualization>

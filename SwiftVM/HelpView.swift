@@ -255,7 +255,7 @@ struct HelpView: View {
                     ("Set up",        "From the repository, with Vagrant installed (`brew install vagrant`) and `swiftvm` installed as above:"),
                     ("",              "`make plugin`"),
                     ("",              "`vagrant box add --name void-arm64 build/void-arm64.box`"),
-                    ("Box",           "Build one from a fresh minimal Void install: run `postinstall/void-linux/vagrant.sh` in the guest as root, power off, then `make box BUNDLE=\"<bundle>\"`. See \"Building a Vagrant box\" in the README."),
+                    ("Box",           "Build one from a fresh minimal Void install: run `postinstall/void-linux/vagrant.sh` in the guest as root, power off, then `make box BUNDLE=\"<bundle>\"`. See `docs/vagrant.md` in the repository."),
                     ("Settings",      "In the Vagrantfile: `config.vm.provider \"swiftvm\" do |v| v.cpus = 4; v.memory_gb = 8; v.disk_sync = \"fsync\" end`. `vagrant reload` applies changes. Set `v.cli` if `swiftvm` is not on PATH."),
                     ("Machines",      "Each machine is a bundle in `.vagrant/machines/<name>/swiftvm/vm.bundle`, cloned copy-on-write from the box, so `vagrant up` takes seconds."),
                     ("Folders",       "`/vagrant` is synced with rsync (one-way, at `up` and `reload`). virtiofs sharing is planned."),
