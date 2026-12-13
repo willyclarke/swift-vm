@@ -166,7 +166,9 @@ although the README promises a graceful stop.
 5. Fallback when no Ethernet entry matches: guests whose DHCP client sends a DUID
    appear as `hw_address=ff,<IAID>:<DUID>`. dhcpcd derives the default IAID from the
    last four octets of the MAC, so match `ff,` entries on that. This finds existing
-   guests that still use `duid`. Exact Ethernet matches always win.
+   guests that still use `duid`. The newest lease wins across both kinds: in phase 3
+   a guest's live ISO took a `1,` lease and its installed system later a `ff,` one,
+   and preferring exact matches returned the stale address.
 
 No match means exit 3. The troubleshooting note in `CLAUDE.md` (VPN blocking
 `bridge100`) applies here and should be mentioned in the error text when `--wait`
@@ -241,6 +243,10 @@ is separate from `postinstall.sh` (the desktop setup) and does not need it.
 7. Make the power button shut the guest down: enable `acpid` (or `elogind`, which
    the desktop setup already enables). Needed for `requestStop`.
 8. Recommended: regenerate SSH host keys and `/etc/machine-id` on first boot.
+   *Done in phase 3* through a one-shot block in `/etc/rc.local`, armed by sealing.
+   Before sealing, delete `/var/cache/xbps/*`, `sync`, then `fstrim`: the virtio disk
+   supports discard, so freed blocks become holes in `Disk.img` again (2.5 GB → 815 MB
+   for a minimal guest). Without `sync`, blocks freed by recent deletes are skipped.
 9. **Remove virtiofs entries from `/etc/fstab`, or mark them `nofail`.** A machine
    made from the box has no shared folders, and a missing virtiofs tag stops boot
    before networking starts: no DHCP lease, nothing on the console. Found in phase 1
@@ -363,6 +369,9 @@ Vagrant:
 1. **Sparse `Disk.img` in a box.** Does `tar -czf` then `vagrant box add` keep the
    file sparse on APFS? Check with `du -h` against `ls -lh` after adding the box.
    If not, compress `Disk.img` separately inside the box and expand it in `create`.
+   *Phase 3 finding:* yes. A 16 GB `Disk.img` holding 200 MB packed to a 208 MB box
+   (`scripts/make-box.sh`), and macOS `tar -x` (bsdtar, which `vagrant box add`
+   uses) restored it as 16 GB apparent, 200 MB on disk, byte-identical.
 2. **`requestStop` on a generic EFI Linux guest.** Confirm that Void reacts to it
    with `acpid`. If not, `vagrant halt` still works through GracefulHalt over SSH,
    and `swiftvm stop` falls back to a forced stop after the timeout.
@@ -379,5 +388,11 @@ Vagrant:
    `console=hvc0` to the box's GRUB config.
    *Phase 1 finding:* `console.log` stays empty for the existing Void guest, so the
    box needs `console=hvc0`.
-5. **Memory unit.** `memory_gb` is unusual for Vagrant (other providers use MB).
+5. **Stale lease right after `start`.** `swiftvm ip` can answer with the previous
+   boot's lease before the guest has renewed it (seen in phase 3: the first boot
+   after sealing moved from a `duid` lease to a `clientid` one with another address).
+   Vagrant calls `ssh_info` again while WaitForCommunicator retries, so it should
+   recover; verify in phase 4. Possible fix: prefer leases whose grant time
+   (`lease` minus bootpd's lease time, 86400 s by default) is after the run started.
+6. **Memory unit.** `memory_gb` is unusual for Vagrant (other providers use MB).
    Alternative: change `VMConfig` to MB with a migration. Kept as GB for v1.

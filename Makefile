@@ -22,7 +22,9 @@ CLI_SOURCES      := $(wildcard CLI/*.swift) SwiftVM/VMBundle.swift \
                     SwiftVM/BuildInfo.swift
 CLI_TARGET       := $(shell uname -m)-apple-macos14
 
-.PHONY: build build-bridged install dmg notarize clean help cli install-cli
+BOX              ?= $(BUILD_DIR)/void-arm64.box
+
+.PHONY: build build-bridged install dmg notarize clean help cli install-cli box
 
 help:
 	@echo "Targets:"
@@ -34,6 +36,8 @@ help:
 	@echo "  notarize      — submit DMG to Apple notarization and staple ticket"
 	@echo "  cli           — compile the swiftvm command-line tool to $(CLI_BIN)"
 	@echo "  install-cli   — build and copy swiftvm to PREFIX/bin (default /usr/local)"
+	@echo "  box           — package a stopped bundle as a Vagrant box:"
+	@echo "                  make box BUNDLE=\"path/to/VM.bundle\" [BOX=$(BOX)]"
 	@echo "  clean         — remove all build artefacts"
 
 ## Compile a Release build (NAT networking, default entitlements).
@@ -109,6 +113,11 @@ $(CLI_BIN): $(CLI_SOURCES) $(CLI_ENTITLEMENTS)
 install-cli: cli
 	install -d "$(PREFIX)/bin"
 	install -m 755 "$(CLI_BIN)" "$(PREFIX)/bin/swiftvm"
+
+## Package a stopped, sealed bundle as a Vagrant box (see postinstall/void-linux/vagrant.sh).
+box: cli
+	@test -n "$(BUNDLE)" || { echo 'usage: make box BUNDLE="path/to/VM.bundle" [BOX=out.box]'; exit 2; }
+	scripts/make-box.sh "$(BUNDLE)" "$(BOX)"
 
 _update-build-info:
 	@bash scripts/update-build-info.sh

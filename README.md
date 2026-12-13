@@ -83,13 +83,14 @@ An app-specific password can be generated at [appleid.apple.com](https://appleid
 
 ## Installing Void Linux
 
-The Void Linux live ISO does not include `void-installer`. Install manually:
+The Void Linux live ISO does not include `void-installer`. Install manually, as root in the live environment (`sudo -i`; the live user is `anon`, password `voidlinux`). To paste the commands over SSH instead of typing them at the console, run `sudo ln -s /etc/sv/sshd /var/service/` in the live system and `ssh anon@<ip>` from the Mac.
 
 ```bash
 # Inside the live environment
-cfdisk /dev/vda            # GPT → 512M EFI System + rest Linux filesystem
+printf 'label: gpt\n,512M,U\n,,L\n' | sfdisk /dev/vda   # 512M EFI System + rest Linux (or use cfdisk)
 mkfs.fat -F32 /dev/vda1
 mkfs.ext4 /dev/vda2
+mkdir -p /mnt/void
 mount /dev/vda2 /mnt/void
 mkdir -p /mnt/void/boot/efi && mount /dev/vda1 /mnt/void/boot/efi
 xbps-install -Sy -r /mnt/void -R https://repo-default.voidlinux.org/current/aarch64 base-system
@@ -100,9 +101,15 @@ chroot /mnt/void /bin/bash
 # Inside chroot — note: kernel must be installed explicitly, base-system does not include it
 xbps-install linux
 xbps-install grub-arm64-efi   # or grub-x86_64-efi on Intel
-grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=void
+# --removable also installs to EFI/BOOT/BOOTAA64.EFI, which the VM firmware always finds
+grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=void --removable
 update-grub
 passwd root
+echo void > /etc/hostname
+ln -s /etc/sv/dhcpcd /etc/runit/runsvdir/default/    # network on first boot
+# fstab: use the UUIDs that `blkid /dev/vda1 /dev/vda2` prints
+echo "UUID=$(blkid -s UUID -o value /dev/vda2)  /          ext4  defaults  0 1" >> /etc/fstab
+echo "UUID=$(blkid -s UUID -o value /dev/vda1)  /boot/efi  vfat  defaults  0 2" >> /etc/fstab
 xbps-reconfigure -fa
 exit
 umount -R /mnt/void && shutdown -h now
@@ -138,6 +145,47 @@ ip addr show eth0
 ```
 
 The MAC address is persisted across reboots so the VM receives the same DHCP lease each time.
+
+## Building a Vagrant box
+
+A box for the `swiftvm` Vagrant provider is a minimal guest prepared for Vagrant, packaged with its disk. Build it from a **fresh minimal install**, not from a desktop VM you use: everything on the disk ends up in the box.
+
+1. **Install a minimal guest.** In the app, create a new VM with a small disk (16 GB is plenty, and keeps the box small) and install Void as in [Installing Void Linux](#installing-void-linux). Skip `postinstall.sh`.
+
+2. **Copy the prep script into the guest.** With the guest running, serve the script from the Mac on the VM network:
+
+   ```bash
+   python3 -m http.server 8000 --bind 192.168.64.1 --directory postinstall/void-linux
+   ```
+
+   Then, as root in the guest (`xbps-fetch` is part of the base system):
+
+   ```bash
+   xbps-fetch http://192.168.64.1:8000/vagrant.sh
+   sh vagrant.sh
+   poweroff
+   ```
+
+   `vagrant.sh` installs `openssh`, `sudo`, `rsync` and `acpid`; creates user `vagrant` (password `vagrant`, passwordless sudo, Vagrant's insecure SSH keys); makes DHCP identify by MAC; sends the console to `hvc0`; marks virtiofs mounts `nofail`; and **seals** the guest so its machine-id, SSH host keys and DHCP state are reset on the next boot. Do not boot it again before packaging. To test the guest first, run `sh vagrant.sh --no-seal`, then `sh vagrant.sh --seal` before powering off.
+
+3. **Package it** on the Mac:
+
+   ```bash
+   make box BUNDLE="$HOME/Void Box.bundle"              # writes build/void-arm64.box
+   scripts/make-box.sh "$HOME/Void Box.bundle" void-arm64.box --cpus 2 --memory-gb 2
+   ```
+
+   The box contains `metadata.json`, `Disk.img`, `NVRAM` and a `Config.json` with CPU, memory and disk-sync defaults. The sparse `Disk.img` stays sparse through `tar` and `vagrant box add`.
+
+4. **Check it without Vagrant:** unpack it and make a machine with the CLI:
+
+   ```bash
+   mkdir /tmp/box && tar -xzf build/void-arm64.box -C /tmp/box
+   build/swiftvm create /tmp/box "/tmp/test.bundle"
+   build/swiftvm start "/tmp/test.bundle" && ssh vagrant@"$(build/swiftvm ip "/tmp/test.bundle" --wait 90)"
+   ```
+
+Once the provider plugin is installed, add the box with `vagrant box add --name void-arm64 build/void-arm64.box`.
 
 ## VM bundle layout
 

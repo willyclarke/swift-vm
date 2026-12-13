@@ -48,14 +48,16 @@ enum DHCPLeases {
 
     /// The IP of the most recent lease for `mac`, if any.
     ///
-    /// Exact Ethernet matches (guest DHCP client configured with `clientid`) win. Otherwise
-    /// fall back to DUID-style entries whose IAID equals the MAC's last four octets: that is
-    /// how dhcpcd derives its default IAID, so it finds guests still configured with `duid`.
+    /// Matches exact Ethernet entries (guest DHCP client configured with `clientid`) and
+    /// DUID-style entries whose IAID equals the MAC's last four octets (how dhcpcd derives its
+    /// default IAID, for guests configured with `duid`). The newest lease wins either way: one
+    /// guest can hold both kinds, e.g. a live ISO using `clientid` and the installed system `duid`.
     static func ipAddress(for mac: [UInt8], in leases: [DHCPLease]) -> String? {
-        let newest = { (candidates: [DHCPLease]) in candidates.max { $0.lease < $1.lease }?.ipAddress }
-        if let exact = newest(leases.filter { $0.macOctets == mac }) { return exact }
         let iaid = Array(mac.suffix(4))
-        return newest(leases.filter { $0.iaid == iaid })
+        return leases
+            .filter { $0.macOctets == mac || $0.iaid == iaid }
+            .max { $0.lease < $1.lease }?
+            .ipAddress
     }
 
     static func ipAddress(for mac: [UInt8], path: String = defaultPath) throws -> String? {
