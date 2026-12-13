@@ -91,7 +91,7 @@ so the CLI is also useful on its own and can be tested without Vagrant.
 - Exit codes:
 
   | Code | Meaning |
-  |---|---|
+  | --- | --- |
   | 0 | Success |
   | 1 | Runtime error (message on stderr) |
   | 2 | Usage error |
@@ -101,7 +101,7 @@ so the CLI is also useful on its own and can be tested without Vagrant.
 ### 3.3 Subcommands
 
 | Command | Behaviour | stdout |
-|---|---|---|
+| --- | --- | --- |
 | `swiftvm create <source-dir> <bundle>` | Clone a box directory or an existing bundle into a new bundle. Uses the logic of `VMBundle.clone(from:)`: copy `Disk.img`, `NVRAM`, `Config.json`; write a fresh `MachineIdentifier`; do not copy MAC files. Fails with 1 if `<bundle>` exists. | — |
 | `swiftvm configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync automatic\|fsync\|none]` | Update `Config.json` through `VMBundle.loadConfig/saveConfig`. Unspecified fields keep their value. | — |
 | `swiftvm run <bundle>` | Run the VM in the foreground until the guest stops. Replaces `scripts/void-linux/main.swift`. | — |
@@ -129,7 +129,7 @@ So:
 Runtime files, all inside the bundle and never copied by `create`:
 
 | File | Purpose |
-|---|---|
+| --- | --- |
 | `swiftvm.lock` | `flock(LOCK_EX)` held by the `run` process for its whole life. This is the source of truth for "running": `status` tries a non-blocking lock. It cannot go stale and is immune to pid reuse. |
 | `swiftvm.pid` | pid of the `run` process, written after it takes the lock. Used only to send signals. |
 | `swiftvm.state` | Written by `run`: `starting`, then `running` after `vm.start` succeeds. `start` polls this file. Removed on exit. |
@@ -345,7 +345,7 @@ end
 ### 7.4 Action chains
 
 | Command | Chain |
-|---|---|
+| --- | --- |
 | `up` | ConfigValidate → HandleBox → *Create* (if not created: `swiftvm create`, set id) → Provision → SyncedFolders → *Configure* (`swiftvm configure`) → *Start* (`swiftvm start`) → *WaitForIP* (`swiftvm ip --wait`) → WaitForCommunicator → SetHostname |
 | `halt` | if running: GracefulHalt (guest shutdown over SSH) → *Stop* (`swiftvm stop`; `--force` for `halt -f`) |
 | `destroy` | DestroyConfirm → *Stop* forced → *Destroy* (`swiftvm destroy`, clear id) → ProvisionerCleanup |

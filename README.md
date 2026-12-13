@@ -124,7 +124,7 @@ See [docs/cli.md](docs/cli.md) and [docs/vagrant.md](docs/vagrant.md).
 ## Documentation
 
 | Document | Contents |
-|---|---|
+| --- | --- |
 | [docs/void-linux-install.md](docs/void-linux-install.md) | Installing Void Linux in a VM, step by step |
 | [docs/cli.md](docs/cli.md) | The `swiftvm` command-line tool: commands, exit codes, behaviour |
 | [docs/vagrant.md](docs/vagrant.md) | What Vagrant is, the SwiftVM provider, Vagrantfile examples, building a box |

@@ -127,7 +127,7 @@ Each Linux VM is persisted as a bundle directory (e.g.
 `~/GUI Linux VM.bundle/`):
 
 | File | Contents |
-|------|----------|
+| --- | --- |
 | `Disk.img` | Raw disk image (pre-allocated, e.g. 64 GB via `truncate(atOffset:)`) |
 | `NVRAM` | EFI variable store (`VZEFIVariableStore`) |
 | `MachineIdentifier` | Serialised `VZGenericMachineIdentifier` data |
@@ -149,7 +149,7 @@ from disk; no ISO needed.
 ## Key Device Configurations (Linux)
 
 | Capability | Type |
-|-----------|------|
+| --- | --- |
 | Boot | `VZEFIBootLoader` with `VZEFIVariableStore` |
 | Platform | `VZGenericPlatformConfiguration` + `VZGenericMachineIdentifier` |
 | Main disk | `VZVirtioBlockDeviceConfiguration` |

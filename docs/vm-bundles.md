@@ -31,7 +31,7 @@ VM bundles are excluded from git via `.gitignore`.
 ## Devices configured
 
 | Device | Type |
-|---|---|
+| --- | --- |
 | CPU | All cores minus one by default, minimum 1 |
 | RAM | 4 GB by default |
 | Disk | VirtIO block (`Disk.img`) |

@@ -21,7 +21,7 @@ no Xcode project or developer account is involved.
 Bundles are always given as paths, absolute or relative.
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `swiftvm run <bundle>` | Run in the foreground until the guest stops. |
 | `swiftvm start <bundle> [--timeout S]` | Start in the background and return once the VM is running (default timeout 30 s). |
 | `swiftvm stop <bundle> [--timeout S] [--force]` | Shut the guest down, powering off after the timeout (default 60 s). |
@@ -47,7 +47,7 @@ first if needed.
 ## Exit codes and output
 
 | Code | Meaning |
-|---|---|
+| --- | --- |
 | 0 | Success |
 | 1 | Error (message on stderr) |
 | 2 | Usage error |
