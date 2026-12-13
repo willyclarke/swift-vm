@@ -1,6 +1,6 @@
 # SwiftVM Vagrant provider — specification
 
-Status: draft for review · Branch: `feature/vagrant-provider` · Date: 2026-12-13
+Status: v1 implemented (phases 1–5; results in sections 9 and 11) · Branch: `feature/vagrant-provider` · Date: 2026-12-13
 
 ## 1. Goal
 

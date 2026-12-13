@@ -233,10 +233,34 @@ struct HelpView: View {
                 icon: "terminal.fill", color: .green,
                 title: "Headless / SSH Mode",
                 rows: [
-                    ("CLI runner",    "Run `./scripts/void-linux/run.sh` to start a VM without a display window."),
-                    ("SSH",           "Connect with `ssh user@<ip>`. The VM's IP is shown by `ip addr show eth0` inside the guest."),
-                    ("Stable IP",     "The MAC address is fixed per bundle so the VM gets the same DHCP lease each boot."),
-                    ("Stop",          "Press **Ctrl+C** in the terminal to stop the VM gracefully."),
+                    ("swiftvm",       "A command-line tool that runs bundles without a window, sharing the app's VM code. Build and install it from the repository:"),
+                    ("",              "`make install-cli PREFIX=\"$HOME/.local\"`"),
+                    ("Start",         "Start in the background, then connect over SSH:"),
+                    ("",              "`swiftvm start ~/Swift-VMs/Void.bundle`"),
+                    ("",              "`ssh me@$(swiftvm ip ~/Swift-VMs/Void.bundle --wait 60)`"),
+                    ("Stop",          "Asks the guest to shut down (ACPI power button) and powers off after 60 s; add `--force` to power off at once:"),
+                    ("",              "`swiftvm stop ~/Swift-VMs/Void.bundle`"),
+                    ("Foreground",    "`swiftvm run <bundle>` runs until the guest stops. **Ctrl+C** asks the guest to shut down; press it again to power off. `./scripts/void-linux/run.sh [name]` does this for `~/<name>.bundle`."),
+                    ("More",          "`status`, `create` (clone with a fresh identity), `configure` (CPU, memory, disk sync) and `destroy`. Run `swiftvm help` for details."),
+                    ("Stable IP",     "The MAC address is fixed per bundle, so the VM gets the same DHCP lease each boot. `swiftvm ip` finds it in the Mac's DHCP leases."),
+                    ("Console",       "No display, audio or clipboard sharing. The guest's serial console goes to `console.log` in the bundle when the guest kernel has `console=hvc0`."),
+                    ("!",             "A bundle runs in one place at a time: the app refuses to start a bundle the CLI is running, and the CLI refuses one the app is running."),
+                ]
+            ),
+            HelpTopic(
+                icon: "shippingbox.fill", color: .brown,
+                title: "Vagrant",
+                rows: [
+                    ("Provider",      "The `vagrant-swiftvm` plugin runs Vagrant machines as SwiftVM bundles through the `swiftvm` CLI: `vagrant up --provider swiftvm`."),
+                    ("Set up",        "From the repository, with Vagrant installed (`brew install vagrant`) and `swiftvm` installed as above:"),
+                    ("",              "`make plugin`"),
+                    ("",              "`vagrant box add --name void-arm64 build/void-arm64.box`"),
+                    ("Box",           "Build one from a fresh minimal Void install: run `postinstall/void-linux/vagrant.sh` in the guest as root, power off, then `make box BUNDLE=\"<bundle>\"`. See \"Building a Vagrant box\" in the README."),
+                    ("Settings",      "In the Vagrantfile: `config.vm.provider \"swiftvm\" do |v| v.cpus = 4; v.memory_gb = 8; v.disk_sync = \"fsync\" end`. `vagrant reload` applies changes. Set `v.cli` if `swiftvm` is not on PATH."),
+                    ("Machines",      "Each machine is a bundle in `.vagrant/machines/<name>/swiftvm/vm.bundle`, cloned copy-on-write from the box, so `vagrant up` takes seconds."),
+                    ("Folders",       "`/vagrant` is synced with rsync (one-way, at `up` and `reload`). virtiofs sharing is planned."),
+                    ("!",             "Apple's NAT network isolates VMs from each other: each guest reaches the Mac and the internet, but not other guests. This applies to app VMs too."),
+                    ("No IP?",        "If `vagrant up` waits for an IP address, check for a VPN on the Mac first: it can block the NAT bridge (`bridge100`)."),
                 ]
             ),
             HelpTopic(
@@ -307,7 +331,7 @@ struct HelpView: View {
                     ("⌘ R",          "Start or install the current VM (Run menu)."),
                     ("⌘ N",          "Open a new window to run another VM."),
                     ("⌘ ?",          "Open this Howto window."),
-                    ("Ctrl+C",        "Stop the VM (CLI / headless mode)."),
+                    ("Ctrl+C",        "In `swiftvm run`: ask the guest to shut down; press again to power off."),
                 ]
             ),
             HelpTopic(

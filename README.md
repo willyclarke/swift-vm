@@ -1,6 +1,6 @@
 # SwiftVM
 
-A macOS app that creates and runs GUI Linux virtual machines using Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). Full Swift source — no third-party dependencies.
+A macOS app that creates and runs GUI Linux virtual machines using Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). Full Swift source — no third-party dependencies. It also comes with `swiftvm`, a command-line tool for running VMs headlessly, and a [Vagrant provider](#using-swiftvm-with-vagrant) built on it.
 
 ## Requirements
 
@@ -125,28 +125,45 @@ This installs XFCE, LightDM, PipeWire audio, clipboard sharing (SPICE), and conf
 
 ## Running headlessly from the command line
 
-Use the script in `scripts/void-linux/` to start the VM without a window — interact via SSH instead:
+`swiftvm` is a command-line tool that runs VM bundles without the app: no window, interact over SSH. It shares the VM code with the app, so a bundle made by either works in the other. Build and install it:
 
 ```bash
-./scripts/void-linux/run.sh                  # uses ~/Linux VM.bundle
-./scripts/void-linux/run.sh "My Other VM"    # uses ~/My Other VM.bundle
+make cli                          # builds build/swiftvm
+make install-cli PREFIX="$HOME/.local"  # or: sudo make install-cli  (installs to /usr/local/bin)
 ```
 
-The script is a wrapper around `swiftvm run`: it builds the `swiftvm` command-line tool with `make cli` (to `build/swiftvm`) when its sources have changed, then runs the bundle in the foreground with the settings from its `Config.json`. Press **Ctrl+C** to ask the guest to shut down; press it again to power off. The guest's serial console is written to `console.log` in the bundle. Run `build/swiftvm help` for the other commands (background start/stop, status, IP lookup, clone, configure, destroy).
+| Command | What it does |
+|---|---|
+| `swiftvm run <bundle>` | Run in the foreground until the guest stops. **Ctrl+C** asks the guest to shut down; press it again to power off. |
+| `swiftvm start <bundle>` | Start in the background; returns once the VM is running. Output goes to `swiftvm.log` in the bundle. |
+| `swiftvm stop <bundle> [--force]` | Shut the guest down (ACPI power button), powering off after `--timeout` (60 s). `--force` powers off at once. |
+| `swiftvm status <bundle>` | Prints `running`, `stopped` or `not_created`. |
+| `swiftvm ip <bundle> [--wait S]` | Prints the VM's NAT address, read from the Mac's DHCP leases. |
+| `swiftvm create <source> <bundle>` | Clone a bundle or an unpacked box into a new bundle with a fresh machine identity. |
+| `swiftvm configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync MODE]` | Change settings in `Config.json`. |
+| `swiftvm destroy <bundle>` | Delete a stopped bundle. |
 
-Find the VM's IP address:
+Bundles are always given as paths, for example:
 
 ```bash
-# From macOS — check DHCP leases (the VM MAC address is in ~/Linux VM.bundle/MACAddress)
-cat ~/Linux\ VM.bundle/MACAddress
-
-# Or from inside the VM
-ip addr show eth0
+swiftvm start ~/Swift-VMs/Void.bundle
+ssh me@"$(swiftvm ip ~/Swift-VMs/Void.bundle --wait 60)"
+swiftvm stop ~/Swift-VMs/Void.bundle
 ```
 
-The MAC address is persisted across reboots so the VM receives the same DHCP lease each time.
+Exit codes: 0 success, 1 error, 2 usage error, 3 not ready yet (`ip` before the guest has a lease), 4 wrong state (e.g. `start` on a running VM). Diagnostics go to stderr; stdout carries only results.
+
+Headless VMs have no display, audio, keyboard or clipboard sharing; the guest's serial console (`hvc0`) is written to `console.log` in the bundle (the guest kernel needs `console=hvc0`). The PROFINET NIC is not available headless, since its hub only links VMs inside one process.
+
+A bundle can only run once at a time: the CLI and the app share a lock (`swiftvm.lock`), and the app refuses to start a bundle the CLI is running, and vice versa.
+
+`./scripts/void-linux/run.sh [name]` is a shortcut for `swiftvm run "$HOME/<name>.bundle"` (default `Linux VM`) that builds the CLI first if needed.
+
+**IP addresses.** The MAC address is stored in the bundle (`MACAddress`), so the VM keeps its DHCP lease across reboots. `swiftvm ip` matches it in `/var/db/dhcpd_leases`, including guests whose DHCP client sends a DUID (such as Void's default dhcpcd setup). If a guest gets no address, see "Troubleshooting: Guest Has No Network" in `CLAUDE.md`: a connected VPN is the usual cause.
 
 ## Building a Vagrant box
+
+[Vagrant](https://developer.hashicorp.com/vagrant) is a command-line tool from HashiCorp for creating and managing development VMs from a text file. A `Vagrantfile` in your project describes the machine (base image, CPUs and memory, provisioning scripts, shared folders), and `vagrant up` builds it the same way on every run, `vagrant ssh` logs into it, and `vagrant destroy` throws it away. The base image is a **box**: a packaged, pre-installed disk that each machine starts from. Vagrant drives the actual virtualization through a **provider** plugin; SwiftVM's provider is described in [Using SwiftVM with Vagrant](#using-swiftvm-with-vagrant).
 
 A box for the `swiftvm` Vagrant provider is a minimal guest prepared for Vagrant, packaged with its disk. Build it from a **fresh minimal install**, not from a desktop VM you use: everything on the disk ends up in the box.
 
@@ -175,7 +192,7 @@ A box for the `swiftvm` Vagrant provider is a minimal guest prepared for Vagrant
    scripts/make-box.sh "$HOME/Void Box.bundle" void-arm64.box --cpus 2 --memory-gb 2
    ```
 
-   The box contains `metadata.json`, `Disk.img`, `NVRAM` and a `Config.json` with CPU, memory and disk-sync defaults. The sparse `Disk.img` stays sparse through `tar` and `vagrant box add`.
+   The box contains `metadata.json`, `Disk.img`, `NVRAM`, a `Config.json` with CPU, memory and disk-sync defaults, and a `Vagrantfile` that limits synced folders to rsync (see below). The sparse `Disk.img` stays sparse through `tar` and `vagrant box add`.
 
 4. **Check it without Vagrant:** unpack it and make a machine with the CLI:
 
@@ -185,7 +202,88 @@ A box for the `swiftvm` Vagrant provider is a minimal guest prepared for Vagrant
    build/swiftvm start "/tmp/test.bundle" && ssh vagrant@"$(build/swiftvm ip "/tmp/test.bundle" --wait 90)"
    ```
 
-Once the provider plugin is installed, add the box with `vagrant box add --name void-arm64 build/void-arm64.box`.
+## Using SwiftVM with Vagrant
+
+The `vagrant-swiftvm` plugin (in `vagrant/vagrant-swiftvm/`) makes SwiftVM a [Vagrant](https://www.vagrantup.com) provider. It holds no VM logic: every step calls the `swiftvm` CLI.
+
+**Set up once:**
+
+```bash
+brew install vagrant
+make install-cli PREFIX="$HOME/.local"           # swiftvm on your PATH (or set v.cli, below)
+make plugin                                # builds the gem and runs `vagrant plugin install`
+vagrant box add --name void-arm64 build/void-arm64.box   # a box built as above
+```
+
+**Use it.** A `Vagrantfile` for Void Linux, using the `void-arm64` box built above:
+
+```ruby
+# Vagrantfile for Void Linux (box: void-arm64, provider: swiftvm)
+Vagrant.configure("2") do |config|
+  config.vm.box = "void-arm64"
+  config.vm.hostname = "dev"
+
+  # Shell provisioners run as root on the first `vagrant up` (again with `vagrant provision`).
+  # Void's package manager is xbps: -S syncs the repository index, -y answers yes.
+  config.vm.provision "shell", inline: "xbps-install -Sy git vim nano"
+
+  config.vm.provider "swiftvm" do |v|
+    v.cpus      = 4        # default: the box's Config.json
+    v.memory_gb = 8        # whole GB; default: the box's Config.json
+    v.disk_sync = "fsync"  # automatic | fsync | none
+    # v.cli     = "/path/to/swiftvm"   # if swiftvm is not on PATH
+    # v.ip_timeout = 120               # seconds to wait for a DHCP lease
+  end
+end
+```
+
+```bash
+vagrant up --provider swiftvm
+vagrant ssh
+vagrant halt            # shuts down over SSH; `halt -f` powers off
+vagrant reload          # applies changed cpus/memory_gb/disk_sync
+vagrant destroy -f
+```
+
+**More than one machine.** For independent environments, give each its own project directory with its own `Vagrantfile`. For machines that belong together, define them in one `Vagrantfile`. Settings outside the `define` blocks apply to every machine:
+
+```ruby
+# Vagrantfile for Void Linux: two machines
+Vagrant.configure("2") do |config|
+  config.vm.box = "void-arm64"
+  config.vm.provision "shell", inline: "xbps-install -Sy git vim nano"
+
+  config.vm.define "web" do |m|
+    m.vm.hostname = "web"
+    m.vm.provider("swiftvm") { |v| v.cpus = 2; v.memory_gb = 2 }
+  end
+
+  config.vm.define "db" do |m|
+    m.vm.hostname = "db"
+    m.vm.provider("swiftvm") { |v| v.cpus = 4; v.memory_gb = 8 }
+  end
+end
+```
+
+```bash
+vagrant up --provider swiftvm   # brings up web, then db
+vagrant ssh web                 # commands take the machine name
+vagrant halt db
+vagrant destroy -f              # all machines; or `vagrant destroy -f db`
+```
+
+Each machine gets its own IP address and takes its CPUs and memory from the Mac, so size them so the total fits. They cannot reach each other over the network (see the limitations below).
+
+Each machine is a bundle at `.vagrant/machines/<name>/swiftvm/vm.bundle`, cloned copy-on-write from the box, so `vagrant up` takes seconds and a machine only uses disk space for what it changes. Supported commands: `up`, `halt`, `reload`, `destroy`, `provision`, `ssh`, `ssh-config`, `status`.
+
+**Limitations (v1):**
+
+- **Synced folders use rsync** (one-way, at `up`/`reload`/`vagrant rsync`). On macOS Vagrant would otherwise pick SMB, which fails in the guest; the box's `Vagrantfile` sets `config.vm.allowed_synced_folder_types = [:rsync]`. virtiofs is planned.
+- **Machines cannot reach each other.** Apple's NAT network isolates every VM on its own bridge port: each guest reaches the Mac and the internet, but not other guests (this also applies to VMs started in the app). Multi-machine Vagrantfiles work, but their machines cannot talk to each other yet.
+- No `suspend`/`resume`, snapshots, `vagrant package`, bridged networking or PROFINET NIC, and no GUI window for Vagrant machines.
+- If `vagrant up` stops at "Waiting for the VM to get an IP address", check for a VPN on the Mac (see `CLAUDE.md`). The guest's console log is in the machine's bundle as `console.log`.
+
+Design and test results: [`docs/vagrant-provider-spec.md`](docs/vagrant-provider-spec.md).
 
 ## VM bundle layout
 
@@ -195,7 +293,13 @@ Once the provider plugin is installed, add the box with `vagrant box add --name 
 ├── NVRAM             # EFI variable store
 ├── MachineIdentifier # VZGenericMachineIdentifier data
 ├── MACAddress        # Persistent MAC (plain text, e.g. "aa:bb:cc:dd:ee:ff")
-└── Config.json       # Per-VM CPU and memory settings
+├── Config.json       # Per-VM settings (CPU, memory, disk sync, shared folders, ...)
+│                     # Runtime files, written while the VM runs; never cloned:
+├── swiftvm.lock      # Run lock shared by the app and the CLI
+├── swiftvm.pid       # CLI only: pid of the `swiftvm run` process
+├── swiftvm.state     # CLI only: starting / running
+├── swiftvm.log       # CLI only: output of a VM started with `swiftvm start`
+└── console.log       # CLI only: guest serial console
 ```
 
 VM bundles are excluded from git via `.gitignore`.
@@ -208,6 +312,7 @@ VM bundles are excluded from git via `.gitignore`.
 | RAM       | 4 GB                              |
 | Disk      | VirtIO block (`Disk.img`)         |
 | Network   | VirtIO NAT                        |
+| Console   | VirtIO serial to `console.log` (CLI only) |
 | Graphics  | VirtIO GPU (GUI app only)         |
 | Audio     | VirtIO sound (GUI app only)       |
 | Keyboard  | USB (GUI app only)                |

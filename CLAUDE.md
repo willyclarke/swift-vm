@@ -6,6 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A macOS app that creates and runs GUI Linux (and macOS) virtual machines using Apple's [Virtualization framework](https://developer.apple.com/documentation/virtualization). The user owns all source code. Apple's sample project lives in `apple-examples/` as a reference.
 
+Besides the app, the repo has:
+
+- **`swiftvm`** (`CLI/`): a headless command-line tool that runs bundles without a window.
+- **`vagrant-swiftvm`** (`vagrant/vagrant-swiftvm/`): a Vagrant provider plugin (Ruby) that drives `swiftvm`.
+- **Box tooling**: `postinstall/void-linux/vagrant.sh` (prepares and seals a guest) and `scripts/make-box.sh` (packages a bundle as a box).
+
+The design, contracts (exit codes, runtime files) and test results are in `docs/vagrant-provider-spec.md`.
+
 ## Build & Run
 
 This is an Xcode project — build and run via Xcode or `xcodebuild`:
@@ -19,6 +27,15 @@ open build/Debug/SwiftVM.app
 
 # Run tests
 xcodebuild test -project SwiftVM.xcodeproj -scheme SwiftVM
+```
+
+Command-line tool, Vagrant plugin and box (see the README for details):
+
+```bash
+make cli                                  # build/swiftvm (swiftc + ad-hoc codesign; no Xcode target)
+make install-cli PREFIX="$HOME/.local"    # /usr/local/bin needs sudo
+make plugin                               # gem build + vagrant plugin install
+make box BUNDLE="<stopped, sealed bundle>"  # build/void-arm64.box
 ```
 
 The app requires a **Developer Team ID** set in Signing & Capabilities to satisfy the `com.apple.security.virtualization` entitlement. Without a signed team, the VM will fail to start at runtime.
@@ -73,6 +90,12 @@ Each Linux VM is persisted as a bundle directory (e.g. `~/GUI Linux VM.bundle/`)
 | `Disk.img` | Raw disk image (pre-allocated, e.g. 64 GB via `truncate(atOffset:)`) |
 | `NVRAM` | EFI variable store (`VZEFIVariableStore`) |
 | `MachineIdentifier` | Serialised `VZGenericMachineIdentifier` data |
+| `MACAddress` | NAT NIC MAC, generated on first boot; used to find the DHCP lease |
+| `Config.json` | `VMConfig`: CPU, memory, disk size and sync, shared folders, bridged and PROFINET settings |
+| `swiftvm.lock` | Run lock (`flock`), held by whichever process runs the VM: the app or `swiftvm run` |
+| `swiftvm.pid`, `swiftvm.state`, `swiftvm.log`, `console.log` | CLI runtime files (pid, `starting`/`running`, background output, serial console) |
+
+`VMBundle.clone(from:)` copies only `Disk.img`, `NVRAM` and `Config.json` and writes a new `MachineIdentifier`; MAC and runtime files are never copied.
 
 **First boot (install):** create a new `MachineIdentifier` + `VZEFIVariableStore`, attach the ISO as a `VZUSBMassStorageDeviceConfiguration`.  
 **Subsequent boots:** load existing `MachineIdentifier` + `VZEFIVariableStore` from disk; no ISO needed.
@@ -98,6 +121,11 @@ Each Linux VM is persisted as a bundle directory (e.g. `~/GUI Linux VM.bundle/`)
 - `VZVirtualMachineView` is an `NSView` subclass — embed it in SwiftUI via `NSViewRepresentable` if building a SwiftUI app.
 - CPU count defaults to `processorCount - 1`; memory defaults to 4 GiB — both must stay within `VZVirtualMachineConfiguration.minimumAllowed*` / `maximumAllowed*` bounds.
 - ISO architecture must match host: `aarch64`/`arm64` on Apple silicon, `x86_64`/`amd64` on Intel.
+- **Code shared with the CLI.** `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`, `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift` and `BuildInfo.swift`. Keep those files free of AppKit/SwiftUI, and add any new file the CLI needs to `CLI_SOURCES` in the `Makefile`. Check both builds after changing them.
+- **Headless mode.** `VMConfigurationBuilder.build(..., headless: true)` (CLI) leaves out graphics, audio, input and SPICE, adds a serial console to `console.log`, and skips the PROFINET NIC (its hub is in-process) and the bridged NIC without the entitlement.
+- **Run lock.** `VirtualMachineManager` takes `bundle.acquireRunLock()` before boot/install and releases it on every stop path (it watches `vm.state`, since `vm.stop()` does not call the delegate). Never run a bundle without the lock: two processes on one `Disk.img` corrupt it.
+- **CLI contract.** stdout carries only results; exit codes 0 ok, 1 error, 2 usage, 3 not ready, 4 wrong state. The Vagrant plugin depends on these and on `status` printing `running`/`stopped`/`not_created`.
+- **NAT isolates guests.** VZ NAT adds each VM to `bridge100` as a `PRIVATE` member, so guests reach the Mac and the internet but not each other. Guest-to-guest traffic needs the PROFINET NIC (app, same process) or a future shared network.
 
 ## Reference
 
