@@ -150,6 +150,51 @@ struct VMBundle {
     var bridgedMACAddressURL: URL        { url.appendingPathComponent("BridgedMACAddress") }
     var configURL: URL                   { url.appendingPathComponent("Config.json") }
 
+    // Runtime files of the `swiftvm` CLI. `clone(from:)` copies only named files,
+    // so these are never carried over to a clone.
+    /// Held with `flock(LOCK_EX)` by the process running the VM; the source of truth for "running".
+    var lockURL: URL       { url.appendingPathComponent("swiftvm.lock") }
+    /// pid of the `swiftvm run` process. Only used to send it signals.
+    var pidURL: URL        { url.appendingPathComponent("swiftvm.pid") }
+    /// `starting` or `running`, written by `swiftvm run`; removed on exit.
+    var stateURL: URL      { url.appendingPathComponent("swiftvm.state") }
+    /// stdout/stderr of a VM started in the background with `swiftvm start`.
+    var logURL: URL        { url.appendingPathComponent("swiftvm.log") }
+    /// Guest serial console of a headless VM.
+    var consoleLogURL: URL { url.appendingPathComponent("console.log") }
+
+    /// Take the bundle's run lock without blocking.
+    /// Returns `nil` if another process holds it (the VM is already running).
+    /// The lock lasts until the returned object is released or the process exits.
+    func acquireRunLock() throws -> BundleRunLock? {
+        let fd = open(lockURL.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        // A few retries cover the brief shared lock taken by `isRunLocked`.
+        for attempt in 0..<5 {
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 { return BundleRunLock(fd: fd) }
+            let err = errno
+            guard err == EWOULDBLOCK else {
+                close(fd)
+                throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
+            }
+            if attempt < 4 { usleep(50_000) }
+        }
+        close(fd)
+        return nil
+    }
+
+    /// True while some process holds the run lock. Never creates files in the bundle.
+    var isRunLocked: Bool {
+        let fd = open(lockURL.path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        if flock(fd, LOCK_SH | LOCK_NB) == 0 {
+            flock(fd, LOCK_UN)
+            return false
+        }
+        return errno == EWOULDBLOCK
+    }
+
     func loadConfig() -> VMConfig {
         if let data = try? Data(contentsOf: configURL),
            let config = try? JSONDecoder().decode(VMConfig.self, from: data) {
@@ -204,5 +249,20 @@ struct VMBundle {
             try? fm.removeItem(at: url)
             throw error
         }
+    }
+}
+
+/// An exclusive `flock` on a bundle's `swiftvm.lock`, released on deinit or process exit.
+/// Because the kernel drops it when the holder dies, it cannot go stale.
+final class BundleRunLock {
+    private let fd: Int32
+
+    fileprivate init(fd: Int32) {
+        self.fd = fd
+    }
+
+    deinit {
+        flock(fd, LOCK_UN)
+        close(fd)
     }
 }

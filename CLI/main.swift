@@ -1,0 +1,58 @@
+import Foundation
+
+// swiftvm: manage SwiftVM bundles without the GUI. See docs/vagrant-provider-spec.md.
+
+enum CLIVersion {
+    static let number = "0.1.0"
+    static var string: String { "\(number) (\(BuildInfo.gitHash))" }
+}
+
+let usage = """
+    Usage: swiftvm <command> [options]
+
+    Commands:
+      run <bundle>                          Run the VM in the foreground until the guest stops
+      start <bundle> [--timeout S]          Start the VM in the background (default timeout 30 s)
+      stop <bundle> [--timeout S] [--force] Shut the guest down, powering off after the
+                                            timeout (default 60 s); --force powers off at once
+      status <bundle>                       Print running, stopped or not_created
+      ip <bundle> [--wait S]                Print the VM's NAT IP address
+      version                               Print the version
+
+    Exit codes: 0 success, 1 error, 2 usage error, 3 not ready yet (ip), 4 wrong state.
+    """
+
+func runMain() throws {
+    var args = Array(CommandLine.arguments.dropFirst())
+    guard !args.isEmpty else { throw CLIError.usage("missing command") }
+    let command = args.removeFirst()
+
+    switch command {
+    case "run": try RunCommand.main(args)
+    case "start": try ControlCommands.start(args)
+    case "stop": try ControlCommands.stop(args)
+    case "status": try ControlCommands.status(args)
+    case "ip": try IPCommand.main(args)
+    case "version", "--version":
+        guard args.isEmpty else { throw CLIError.usage("version takes no arguments") }
+        print(CLIVersion.string)
+    case "help", "-h", "--help":
+        print(usage)
+    default:
+        throw CLIError.usage("unknown command \"\(command)\"")
+    }
+}
+
+do {
+    try runMain()
+    exit(ExitCode.success.rawValue)
+} catch let error as CLIError {
+    logError(error.message)
+    if error.code == .usage {
+        FileHandle.standardError.write(Data("\n\(usage)\n".utf8))
+    }
+    exit(error.code.rawValue)
+} catch {
+    logError(error.localizedDescription)
+    exit(ExitCode.failure.rawValue)
+}

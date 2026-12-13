@@ -45,6 +45,12 @@ To enable bridged networking after receiving Apple's approval:
 
 To request `com.apple.vm.networking` from Apple, visit `developer.apple.com` and use the entitlement request contact form. Mention that the app uses `VZBridgedNetworkDeviceAttachment` from the Virtualization framework and that `com.apple.security.virtualization` is already approved.
 
+## Troubleshooting: Guest Has No Network
+
+If a guest on NAT gets no address, check for a VPN on the Mac first. A connected ProtonVPN (WireGuard `utun` default route) blocks traffic on the NAT bridge (`bridge100`, 192.168.64.0/24): the guest's DHCP request never reaches the Mac's `bootpd`, so the guest has no IP. Disconnect the VPN, or enable its "Allow LAN connections" (kill switch off) or split tunneling for 192.168.64.0/24, then restart the guest's DHCP client (Void Linux: `sudo sv restart dhcpcd`).
+
+Host-side checks: `ifconfig bridge100` should list a `vmenet` member; `/var/db/dhcpd_leases` shows the guest's lease, matched by the MAC in the bundle's `MACAddress` file.
+
 ## Virtualization Framework Architecture
 
 The core pipeline for any VM:

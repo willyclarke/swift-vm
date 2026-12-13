@@ -13,7 +13,16 @@ VERSION  = $(shell test -f "$(APP)/Contents/Info.plist" && \
              "$(APP)/Contents/Info.plist" 2>/dev/null || echo "dev")
 DMG      = $(BUILD_DIR)/SwiftVM-$(VERSION).dmg
 
-.PHONY: build build-bridged install dmg notarize clean help
+# swiftvm CLI: plain swiftc build sharing the VM code with the app (no Xcode target).
+PREFIX           ?= /usr/local
+CLI_BIN          := $(BUILD_DIR)/swiftvm
+CLI_ENTITLEMENTS := CLI/swiftvm.entitlements
+CLI_SOURCES      := $(wildcard CLI/*.swift) SwiftVM/VMBundle.swift \
+                    SwiftVM/VMConfigurationBuilder.swift SwiftVM/ProfinetSwitch.swift \
+                    SwiftVM/BuildInfo.swift
+CLI_TARGET       := $(shell uname -m)-apple-macos14
+
+.PHONY: build build-bridged install dmg notarize clean help cli install-cli
 
 help:
 	@echo "Targets:"
@@ -23,6 +32,8 @@ help:
 	@echo "  install       — build and copy SwiftVM.app to /Applications"
 	@echo "  dmg           — build and package into a distributable DMG"
 	@echo "  notarize      — submit DMG to Apple notarization and staple ticket"
+	@echo "  cli           — compile the swiftvm command-line tool to $(CLI_BIN)"
+	@echo "  install-cli   — build and copy swiftvm to PREFIX/bin (default /usr/local)"
 	@echo "  clean         — remove all build artefacts"
 
 ## Compile a Release build (NAT networking, default entitlements).
@@ -85,6 +96,19 @@ notarize: dmg
 	  --wait
 	xcrun stapler staple "$(DMG)"
 	@echo "Notarized and stapled $(DMG)"
+
+## Compile the swiftvm CLI and ad-hoc sign it with the virtualization entitlement.
+cli: $(CLI_BIN)
+
+$(CLI_BIN): $(CLI_SOURCES) $(CLI_ENTITLEMENTS)
+	@mkdir -p "$(BUILD_DIR)"
+	swiftc -O -target $(CLI_TARGET) -framework Virtualization $(CLI_SOURCES) -o "$@"
+	codesign --force --entitlements "$(CLI_ENTITLEMENTS)" -s - "$@"
+
+## Build and install the swiftvm CLI to $(PREFIX)/bin.
+install-cli: cli
+	install -d "$(PREFIX)/bin"
+	install -m 755 "$(CLI_BIN)" "$(PREFIX)/bin/swiftvm"
 
 _update-build-info:
 	@bash scripts/update-build-info.sh

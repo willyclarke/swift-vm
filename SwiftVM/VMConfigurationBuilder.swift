@@ -5,7 +5,14 @@ enum VMConfigurationBuilder {
 
     /// Build a complete `VZVirtualMachineConfiguration`.
     /// Pass a non-nil `installISO` for a first-time install; pass `nil` to boot an existing image.
-    static func build(bundle: VMBundle, installISO: URL?, vmConfig: VMConfig) throws -> VZVirtualMachineConfiguration {
+    ///
+    /// `headless` is for the `swiftvm` CLI: it leaves out graphics, audio, keyboard, pointer and
+    /// the SPICE console (no window to show them in, and host audio input would trigger a
+    /// microphone prompt), and attaches a serial console to `<bundle>/console.log` instead.
+    /// The PROFINET NIC is skipped (its hub is in-process), and so is the bridged NIC when the
+    /// process lacks `com.apple.vm.networking`.
+    static func build(bundle: VMBundle, installISO: URL?, vmConfig: VMConfig,
+                      headless: Bool = false) throws -> VZVirtualMachineConfiguration {
         let config = VZVirtualMachineConfiguration()
         config.cpuCount = clampedCPUCount(vmConfig.cpuCount)
         config.memorySize = clampedMemorySize(UInt64(vmConfig.memoryGB) * 1_024 * 1_024 * 1_024)
@@ -31,22 +38,31 @@ enum VMConfigurationBuilder {
         config.platform = platform
         config.bootLoader = bootloader
         var networkDevices: [VZVirtioNetworkDeviceConfiguration] = [try natNetwork(bundle: bundle)]
-        if !vmConfig.bridgedInterfaceID.isEmpty,
+        if !vmConfig.bridgedInterfaceID.isEmpty, headless, !hasBridgedNetworkingEntitlement {
+            fputs("Bridged NIC skipped: this process lacks the com.apple.vm.networking entitlement\n", stderr)
+        } else if !vmConfig.bridgedInterfaceID.isEmpty,
            let iface = VZBridgedNetworkInterface.networkInterfaces
                .first(where: { $0.identifier == vmConfig.bridgedInterfaceID }) {
             networkDevices.append(try bridgedNetwork(bundle: bundle, interface: iface))
         }
         // Opt-in second NIC (eth1) on the shared PROFINET L2 segment. Appended last so it
         // enumerates after the NAT NIC in the guest. The existing NAT NIC is untouched.
-        if let profinet = profinetNetwork(vmConfig: vmConfig) {
+        if headless && vmConfig.profinetEnabled {
+            // The hub only connects VMs in one process; the CLI runs one process per VM.
+            fputs("PROFINET NIC skipped: not supported for headless VMs\n", stderr)
+        } else if let profinet = profinetNetwork(vmConfig: vmConfig) {
             networkDevices.append(profinet)
         }
         config.networkDevices = networkDevices
-        config.graphicsDevices = [virtioGraphics()]
-        config.audioDevices = [audioInput(), audioOutput()]
-        config.keyboards = [VZUSBKeyboardConfiguration()]
-        config.pointingDevices = [VZUSBScreenCoordinatePointingDeviceConfiguration()]
-        config.consoleDevices = [spiceAgentConsole()]
+        if headless {
+            config.serialPorts = [try serialConsole(logURL: bundle.consoleLogURL)]
+        } else {
+            config.graphicsDevices = [virtioGraphics()]
+            config.audioDevices = [audioInput(), audioOutput()]
+            config.keyboards = [VZUSBKeyboardConfiguration()]
+            config.pointingDevices = [VZUSBScreenCoordinatePointingDeviceConfiguration()]
+            config.consoleDevices = [spiceAgentConsole()]
+        }
         config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
 
         var sharingDevices: [VZVirtioFileSystemDeviceConfiguration] =
@@ -190,6 +206,15 @@ enum VMConfigurationBuilder {
         port.attachment = VZSpiceAgentPortAttachment()
         device.ports[0] = port
         return device
+    }
+
+    // MARK: - Serial console (headless)
+
+    /// Guest serial console (`hvc0`) written to a file, truncated on each boot.
+    private static func serialConsole(logURL: URL) throws -> VZVirtioConsoleDeviceSerialPortConfiguration {
+        let port = VZVirtioConsoleDeviceSerialPortConfiguration()
+        port.attachment = try VZFileSerialPortAttachment(url: logURL, append: false)
+        return port
     }
 
     // MARK: - Rosetta
