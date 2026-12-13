@@ -176,7 +176,10 @@ from disk; no ISO needed.
   `x86_64`/`amd64` on Intel.
 - **Code shared with the CLI.**
   `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`,
-  `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift` and `BuildInfo.swift`.
+  `VMConfigurationBuilder.swift` and `ProfinetSwitch.swift`,
+  plus its own `build/cli/BuildInfo.swift`,
+  regenerated with the current commit on every `make cli` (the app's tracked
+  `SwiftVM/BuildInfo.swift` is left alone).
   Keep those files free of AppKit/SwiftUI,
   and add any new file the CLI needs to `CLI_SOURCES` in the `Makefile`.
   Check both builds after changing them.

@@ -17,9 +17,12 @@ DMG      = $(BUILD_DIR)/SwiftVM-$(VERSION).dmg
 PREFIX           ?= /usr/local
 CLI_BIN          := $(BUILD_DIR)/swiftvm
 CLI_ENTITLEMENTS := CLI/swiftvm.entitlements
+# The CLI's BuildInfo.swift is generated in build/ on every `make cli`, so
+# `swiftvm version` shows the current commit without touching the app's tracked copy.
+CLI_BUILDINFO    := $(BUILD_DIR)/cli/BuildInfo.swift
 CLI_SOURCES      := $(wildcard CLI/*.swift) SwiftVM/VMBundle.swift \
                     SwiftVM/VMConfigurationBuilder.swift SwiftVM/ProfinetSwitch.swift \
-                    SwiftVM/BuildInfo.swift
+                    $(CLI_BUILDINFO)
 CLI_TARGET       := $(shell uname -m)-apple-macos14
 
 BOX              ?= $(BUILD_DIR)/void-arm64.box
@@ -107,6 +110,14 @@ notarize: dmg
 
 ## Compile the swiftvm CLI and ad-hoc sign it with the virtualization entitlement.
 cli: $(CLI_BIN)
+
+# Always checked; the script only rewrites the file (and so triggers a relink)
+# when the commit hash changed.
+$(CLI_BUILDINFO): _force
+	@bash scripts/update-build-info.sh "$@"
+
+.PHONY: _force
+_force:
 
 $(CLI_BIN): $(CLI_SOURCES) $(CLI_ENTITLEMENTS)
 	@mkdir -p "$(BUILD_DIR)"
