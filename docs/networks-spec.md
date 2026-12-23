@@ -156,9 +156,12 @@ The owner:
 | Command | Behaviour |
 | --- | --- |
 | `swiftvm network serve <name> [--subnet CIDR] [--dhcp]` | Owner process (above). |
-| `swiftvm network list` | Networks with an owner: name, subnet, number of users (best effort), owner pid. |
+| `swiftvm network list` | Networks with an owner, one per line, tab-separated: name, subnet, `used` or `idle`, owner pid. (`flock` cannot count holders, so there is no user count.) |
 | `swiftvm network status <name>` | `up` or `down`. |
 | `swiftvm network stop <name>` | Stop the owner (VMs on it lose the link). |
+| `swiftvm network attach <name> [--subnet CIDR] [--dhcp] [--hold S]` | Diagnostic: join as a client without a VM, print the subnet, and count as a user for `S` seconds (default: until a signal). |
+
+`SWIFTVM_NETWORKS_DIR` overrides the state directory (4.2), for tests.
 
 Settings from `--subnet`/`--dhcp` belong to the network, not to a VM.
 A VM's attachment can carry them (5.1);
@@ -310,13 +313,20 @@ Its file-handle attachment code stays as is.
 
 ## 11. Open questions
 
-1. **Owner entitlement.**
-   The spike's owner was signed with the virtualization entitlement.
-   Check whether `swiftvm network serve` needs it at all (it does not create
-   VMs).
-2. **Subnet collisions.**
-   What vmnet does when `--subnet` overlaps the NAT subnet (192.168.64.0/24) or
-   another network; validate in `serve` and report clearly.
+1. **Owner entitlement.** *Answered in phase 1.*
+   `swiftvm network serve` needs `com.apple.security.virtualization`:
+   without it `vmnet_network_create` fails with status 1002.
+   A client without the entitlement can still deserialize a network.
+2. **Subnet collisions.** *Partly answered in phase 1.*
+   A subnet that another private network has is refused (status 1001),
+   and `serve` reports it.
+   vmnet itself accepts the NAT subnet (192.168.64.0/24) while no NAT VM
+   runs, so `serve` and the client refuse it themselves (exit 1):
+   any `--subnet` that overlaps 192.168.64.0/24 or a subnet the Mac has an
+   address on (a non-default NAT subnet while a NAT VM runs, the LAN,
+   other private networks in use).
+   A non-default NAT subnet is not detected while no NAT VM runs:
+   its setting is readable only by root.
 3. **Sleep and wake.**
    Whether networks and attached NICs survive the Mac sleeping.
 4. **Limits.**

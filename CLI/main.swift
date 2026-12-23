@@ -22,6 +22,15 @@ let usage = """
                                             timeout (default 60 s); --force powers off at once
       status <bundle>                       Print running, stopped or not_created
       ip <bundle> [--wait S]                Print the VM's NAT IP address
+      network serve <name> [--subnet CIDR] [--dhcp]
+                                            Serve a private network until it is unused
+                                            (started automatically when a VM attaches)
+      network list                          List networks that are up: name, subnet,
+                                            used or idle, owner pid (tab-separated)
+      network status <name>                 Print up or down
+      network stop <name>                   Stop a network; VMs on it lose the link
+      network attach <name> [--subnet CIDR] [--dhcp] [--hold S]
+                                            Diagnostic: join a network without a VM
       version                               Print the version
 
     Exit codes: 0 success, 1 error, 2 usage error, 3 not ready yet (ip), 4 wrong state.
@@ -41,6 +50,7 @@ func runMain() throws {
     case "stop": try ControlCommands.stop(args)
     case "status": try ControlCommands.status(args)
     case "ip": try IPCommand.main(args)
+    case "network": try NetworkCommands.main(args)
     case "version", "--version":
         guard args.isEmpty else { throw CLIError.usage("version takes no arguments") }
         print(CLIVersion.string)

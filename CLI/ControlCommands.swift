@@ -61,45 +61,19 @@ enum ControlCommands {
         logError("started \(bundle.url.path) (pid \(pid))")
     }
 
-    /// Launch `swiftvm run <bundle>` as a detached process: own session, stdin from
-    /// /dev/null, stdout and stderr appended to `swiftvm.log`, no inherited descriptors.
-    /// `fork` without `exec` is unsafe once Apple frameworks are loaded, hence `posix_spawn`.
+    /// Launch `swiftvm run <bundle>` as a detached process, with its output appended
+    /// to `swiftvm.log`.
     private static func spawnRun(bundle: VMBundle) throws -> pid_t {
         guard let executable = Bundle.main.executablePath else {
             throw CLIError.failure("cannot determine the path of the swiftvm executable")
         }
-
-        var fileActions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&fileActions)
-        defer { posix_spawn_file_actions_destroy(&fileActions) }
-        posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
-        posix_spawn_file_actions_addopen(&fileActions, 1, bundle.logURL.path,
-                                         O_WRONLY | O_CREAT | O_APPEND, 0o644)
-        posix_spawn_file_actions_adddup2(&fileActions, 1, 2)
-
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
-        defer { posix_spawnattr_destroy(&attributes) }
-        let flags = POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT
-            | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
-        posix_spawnattr_setflags(&attributes, Int16(flags))
-        var emptyMask = sigset_t()
-        sigemptyset(&emptyMask)
-        posix_spawnattr_setsigmask(&attributes, &emptyMask)
-        var defaultSignals = sigset_t()
-        sigfillset(&defaultSignals)
-        posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
-
-        let argv: [UnsafeMutablePointer<CChar>?] =
-            [strdup(executable), strdup("run"), strdup(bundle.url.path), nil]
-        defer { argv.forEach { free($0) } }
-
-        var pid: pid_t = 0
-        let rc = posix_spawn(&pid, executable, &fileActions, &attributes, argv, environ)
-        guard rc == 0 else {
-            throw CLIError.failure("could not launch VM process: \(String(cString: strerror(rc)))")
+        do {
+            return try DetachedProcess.spawn(executable: executable,
+                                             arguments: ["run", bundle.url.path],
+                                             logPath: bundle.logURL.path)
+        } catch {
+            throw CLIError.failure("could not launch VM process: \(error.localizedDescription)")
         }
-        return pid
     }
 
     private static func appendLogHeader(_ bundle: VMBundle) {
