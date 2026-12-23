@@ -34,6 +34,8 @@ A bundle created by either side can be opened by the other.
   `ProfinetSwitch` is an in-process hub, and the CLI runs one process per VM,
   so it cannot connect CLI-started VMs.
   See section 10.
+  (Since replaced by private networks,
+  see [networks-spec.md](networks-spec.md).)
 - virtiofs synced folders (planned as v2, section 10).
   v1 uses Vagrant's rsync.
 - Suspend/resume, snapshots, `vagrant package`.
@@ -438,6 +440,8 @@ The VPN test was not run.
   It would also give Vagrant machines the guest-to-guest network that NAT does
   not (section 9), e.g. as a `config.vm.network "private_network"` mapped to
   that segment.
+  *Done differently:* private networks on macOS 26's vmnet API,
+  see [networks-spec.md](networks-spec.md) and [networks.md](networks.md).
 - `vagrant suspend`/`resume` through `saveMachineStateTo` /
   `restoreMachineStateFrom`.
 - `swiftvm package` and `vagrant package`.

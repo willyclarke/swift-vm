@@ -57,7 +57,7 @@ end
 vagrant up --provider swiftvm
 vagrant ssh
 vagrant halt            # shuts down over SSH; `halt -f` powers off
-vagrant reload          # applies changed cpus/memory_gb/disk_sync
+vagrant reload          # applies changed cpus/memory_gb/disk_sync and networks
 vagrant destroy -f
 ```
 
@@ -101,7 +101,63 @@ vagrant destroy -f              # all machines; or `vagrant destroy -f db`
 
 Each machine gets its own IP address and takes its CPUs and memory from the Mac,
 so size them so the total fits.
-They cannot reach each other over the network (see [Limitations](#limitations)).
+On their NAT addresses they cannot reach each other; for that,
+add a private network.
+
+## Private networks
+
+A `private_network` gives a machine a second NIC (`eth1`) on a [private
+network](networks.md) that the machines share.
+It needs macOS 26 or later and a `swiftvm` with network support
+(`swiftvm network list` works).
+
+```ruby
+# Vagrantfile for Void Linux: two machines that reach each other
+Vagrant.configure("2") do |config|
+  config.vm.box = "void-arm64"
+
+  config.vm.define "gw" do |m|
+    m.vm.hostname = "gw"
+    m.vm.network "private_network", ip: "172.16.22.1"
+  end
+
+  config.vm.define "dev" do |m|
+    m.vm.hostname = "dev"
+    m.vm.network "private_network", ip: "172.16.22.71"
+  end
+end
+```
+
+```bash
+vagrant up --provider swiftvm
+vagrant ssh gw -c "ping -c3 172.16.22.71"
+```
+
+The plugin adds the NIC before boot and sets the address in the guest once SSH
+is up.
+`vagrant reload` applies changes; MAC addresses and addresses are kept.
+
+| Option | Meaning |
+| --- | --- |
+| `ip: "172.16.22.1"` | Static address. |
+| `netmask: "255.255.255.0"` | Netmask, as a mask or a prefix length; default /24. |
+| `type: "dhcp"` | Let the Mac hand out the address instead of `ip`. |
+| `swiftvm__network: "bench"` | Name of the network to join. |
+| `auto_config: false` | Add the NIC but leave the guest's configuration alone. |
+
+Without `swiftvm__network`, machines in one project that are on the same subnet
+share a network, named `vagrant-<hash>` after the project directory and the
+subnet.
+Set `swiftvm__network` to share a network with another project,
+with a VM in the app or with a `swiftvm` VM.
+
+The Mac is on the network too, at the subnet's last address (`172.16.22.254`
+above), so that address cannot be given to a machine.
+Vagrant warns about an address ending in `.1`; here that address is free.
+
+Configuring the guest is implemented for Void Linux (dhcpcd).
+For other guests, use `auto_config: false` and set the address with a
+provisioner.
 
 ## Limitations
 
@@ -110,12 +166,16 @@ They cannot reach each other over the network (see [Limitations](#limitations)).
   so the box's `Vagrantfile` sets
   `config.vm.allowed_synced_folder_types = [:rsync]`.
   virtiofs is planned.
-- **Machines cannot reach each other.**
+- **Machines cannot reach each other over NAT.**
   Apple's NAT network isolates every VM on its own bridge port:
   each guest reaches the Mac and the internet, but not other guests.
-  This also applies to VMs started in the app.
-- No `suspend`/`resume`, snapshots, `vagrant package`,
-  bridged networking or PROFINET NIC, and no GUI window for Vagrant machines.
+  Use a [private network](#private-networks) between machines (macOS 26 or
+  later).
+- **`forwarded_port` and `public_network` are ignored**, with a warning.
+  Reach a machine on its NAT address (`vagrant ssh-config` shows it) or on a
+  private network.
+- No `suspend`/`resume`, snapshots, `vagrant package` or bridged networking,
+  and no GUI window for Vagrant machines.
 - If `vagrant up` stops at "Waiting for the VM to get an IP address",
   check for a VPN on the Mac (see "Troubleshooting: Guest Has No Network" in
   [`CLAUDE.md`](../CLAUDE.md)).

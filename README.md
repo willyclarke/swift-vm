@@ -67,7 +67,7 @@ follow these steps:
 Click **New…** to choose a name and location for a VM bundle, set CPUs,
 memory and disk size, then **Install VM…** to pick an ISO and install the guest.
 The app's Howto window (**Help ▸ SwiftVM Help**, ⌘?)
-covers cloning, shared folders, Rosetta, the PROFINET link and more.
+covers cloning, shared folders, Rosetta, private networks and more.
 
 ## Installing and distributing
 
@@ -128,10 +128,12 @@ See [docs/cli.md](docs/cli.md) and [docs/vagrant.md](docs/vagrant.md).
 | [docs/void-linux-install.md](docs/void-linux-install.md) | Installing Void Linux in a VM, step by step |
 | [docs/cli.md](docs/cli.md) | The `swiftvm` command-line tool: commands, exit codes, behaviour |
 | [docs/vagrant.md](docs/vagrant.md) | What Vagrant is, the SwiftVM provider, Vagrantfile examples, building a box |
+| [docs/networks.md](docs/networks.md) | Private networks between VMs: configuring, addresses, troubleshooting |
 | [docs/vm-bundles.md](docs/vm-bundles.md) | Files in a VM bundle, and the devices each VM gets |
 | [docs/vagrant-provider-spec.md](docs/vagrant-provider-spec.md) | Design of the CLI and the Vagrant provider, with test results |
+| [docs/networks-spec.md](docs/networks-spec.md) | Design of private networks, with test results |
 | [CLAUDE.md](CLAUDE.md) | Notes for contributors: architecture, entitlements, troubleshooting |
-| Howto window in the app (⌘?) | Using the app: cloning, shared folders, Rosetta, PROFINET, shortcuts |
+| Howto window in the app (⌘?) | Using the app: cloning, shared folders, Rosetta, private networks, shortcuts |
 
 Markdown files use [semantic line breaks](https://sembr.org) and lines of at
 most 80 characters, so they read well in a terminal as well as rendered.

@@ -1,6 +1,6 @@
 # SwiftVM private networks — specification
 
-Status: draft for review · Date: 2026-12-13
+Status: implemented (phases 1–5) · Date: 2026-12-23
 
 ## 1. Goal
 

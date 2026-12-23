@@ -22,6 +22,9 @@ Besides the app, the repo has:
 
 The design, contracts (exit codes, runtime files) and test results are in
 `docs/vagrant-provider-spec.md`.
+Private networks (named layer-2 networks shared by the app,
+the CLI and Vagrant) are designed in `docs/networks-spec.md` and described for
+users in `docs/networks.md`.
 
 ## Build & Run
 
@@ -132,13 +135,13 @@ Each Linux VM is persisted as a bundle directory (e.g.
 | `NVRAM` | EFI variable store (`VZEFIVariableStore`) |
 | `MachineIdentifier` | Serialised `VZGenericMachineIdentifier` data |
 | `MACAddress` | NAT NIC MAC, generated on first boot; used to find the DHCP lease |
-| `Config.json` | `VMConfig`: CPU, memory, disk size and sync, shared folders, bridged and PROFINET settings |
+| `Config.json` | `VMConfig`: CPU, memory, disk size and sync, shared folders, bridged setting, private network attachments (`networks`) |
 | `swiftvm.lock` | Run lock (`flock`), held by whichever process runs the VM: the app or `swiftvm run` |
 | `swiftvm.pid`, `swiftvm.state`, `swiftvm.log`, `console.log` | CLI runtime files (pid, `starting`/`running`, background output, serial console) |
 
 `VMBundle.clone(from:)` copies only `Disk.img`,
 `NVRAM` and `Config.json` and writes a new `MachineIdentifier`;
-MAC and runtime files are never copied.
+MAC and runtime files are never copied, and private network NICs get new MACs.
 
 **First boot (install):** create a new `MachineIdentifier` +
 `VZEFIVariableStore`, attach the ISO as a `VZUSBMassStorageDeviceConfiguration`.
@@ -176,7 +179,8 @@ from disk; no ISO needed.
   `x86_64`/`amd64` on Intel.
 - **Code shared with the CLI.**
   `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`,
-  `VMConfigurationBuilder.swift` and `ProfinetSwitch.swift`,
+  `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift`,
+  `DetachedProcess.swift` and `PrivateNetwork.swift`,
   plus its own `build/cli/BuildInfo.swift`,
   regenerated with the current commit on every `make cli` (the app's tracked
   `SwiftVM/BuildInfo.swift` is left alone).
@@ -186,8 +190,10 @@ from disk; no ISO needed.
 - **Headless mode.**
   `VMConfigurationBuilder.build(..., headless: true)` (CLI) leaves out graphics,
   audio, input and SPICE, adds a serial console to `console.log`,
-  and skips the PROFINET NIC (its hub is in-process) and the bridged NIC without
-  the entitlement.
+  and skips the bridged NIC without the entitlement.
+  Private network NICs are attached through the `privateNetwork` provider the
+  caller passes in; without one (macOS 14–15) a headless VM skips them,
+  since the fallback hub is in-process.
 - **Run lock.**
   `VirtualMachineManager` takes `bundle.acquireRunLock()` before boot/install
   and releases it on every stop path (it watches `vm.state`,
@@ -202,8 +208,22 @@ from disk; no ISO needed.
 - **NAT isolates guests.**
   VZ NAT adds each VM to `bridge100` as a `PRIVATE` member,
   so guests reach the Mac and the internet but not each other.
-  Guest-to-guest traffic needs the PROFINET NIC (app,
-  same process) or a future shared network.
+  Guest-to-guest traffic needs a private network.
+- **Private networks.**
+  On macOS 26 a network is a vmnet host-mode network that lives only as long as
+  its creating process, so each has an owner process
+  (`swiftvm network serve <name>`), started on demand by `PrivateNetworkClient`
+  and exiting about 10 s after the last user leaves.
+  State and `flock` locks are in
+  `~/Library/Application Support/SwiftVM/networks/<name>/`
+  (`SWIFTVM_NETWORKS_DIR` overrides the directory in tests).
+  The app starts the owner from `Contents/Helpers/swiftvm`,
+  built and signed by the "Embed swiftvm Helper" build phase
+  (`scripts/embed-cli.sh`).
+  On macOS 14–15 the app falls back to `ProfinetSwitch`,
+  an in-process hub per network name.
+  Tests: `scripts/test-networks.sh` (owner and client) and
+  `scripts/test-networks-vm.sh` (two VMs; needs the Void box).
 
 ## Reference
 

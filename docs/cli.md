@@ -28,8 +28,11 @@ Bundles are always given as paths, absolute or relative.
 | `swiftvm status <bundle>` | Print `running`, `stopped` or `not_created`. Always exits 0. |
 | `swiftvm ip <bundle> [--wait S]` | Print the VM's NAT address; with `--wait`, poll until it has one. |
 | `swiftvm create <source> <bundle>` | Clone a bundle or an unpacked box into a new bundle. |
-| `swiftvm configure <bundle> [options]` | Change `--cpus N`, `--memory-gb N` or `--disk-sync automatic\|fsync\|none`. |
+| `swiftvm configure <bundle> [options]` | Change `--cpus N`, `--memory-gb N`, `--disk-sync automatic\|fsync\|none` or the private networks (`--network`, `--no-network`, `--no-networks`). |
 | `swiftvm destroy <bundle>` | Delete a stopped bundle. |
+| `swiftvm network list` | List private networks that are up: name, subnet, `used` or `idle`, owner pid (tab-separated). |
+| `swiftvm network status <name>` | Print `up` or `down`. |
+| `swiftvm network stop <name>` | Stop a private network; VMs on it lose the link. |
 | `swiftvm version` | Print the version. |
 
 A typical session:
@@ -90,6 +93,26 @@ Changes take effect at the next start.
 `destroy` refuses a running bundle and any path without a `Disk.img`,
 so a mistyped path cannot delete an unrelated directory.
 
+## Private networks
+
+VMs on NAT cannot reach each other.
+To link them, put them on a private network (macOS 26 or later):
+
+```bash
+swiftvm configure gw.bundle  --network bench
+swiftvm configure dev.bundle --network bench
+```
+
+Each VM gets an extra NIC (`eth1`) on the network `bench` at its next start.
+The network is shared with VMs in the app and Vagrant machines that name it,
+comes up with the first VM and goes away after the last one stops.
+[networks.md](networks.md) has the options (`mac=`, `subnet=`,
+`dhcp`), addressing and troubleshooting.
+
+`swiftvm network serve <name>` is the process that keeps a network alive.
+It is started automatically; there is no need to run it yourself.
+`swiftvm network attach <name>` joins a network without a VM, for diagnostics.
+
 ## IP addresses
 
 The NAT MAC address is stored in the bundle (`MACAddress`),
@@ -108,8 +131,11 @@ VMs started by `swiftvm` have no display, audio, keyboard,
 pointer or clipboard sharing.
 The guest's serial console (`hvc0`) is written to `console.log` in the bundle;
 the guest kernel needs `console=hvc0` on its command line to use it.
-The PROFINET NIC is left out, because its hub only links VMs inside one process,
-and so is a bridged NIC, which needs an entitlement the CLI does not have.
+A bridged NIC is left out, because it needs an entitlement the CLI does not
+have.
+Private network NICs are included on macOS 26 and later;
+on macOS 14 and 15 they are left out,
+because the fallback only links VMs inside one app process.
 
 ## Running in one place at a time
 

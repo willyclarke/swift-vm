@@ -262,7 +262,7 @@ struct HelpView: View {
                     ("Settings",      "In the Vagrantfile: `config.vm.provider \"swiftvm\" do |v| v.cpus = 4; v.memory_gb = 8; v.disk_sync = \"fsync\" end`. `vagrant reload` applies changes. Set `v.cli` if `swiftvm` is not on PATH."),
                     ("Machines",      "Each machine is a bundle in `.vagrant/machines/<name>/swiftvm/vm.bundle`, cloned copy-on-write from the box, so `vagrant up` takes seconds."),
                     ("Folders",       "`/vagrant` is synced with rsync (one-way, at `up` and `reload`). virtiofs sharing is planned."),
-                    ("!",             "Apple's NAT network isolates VMs from each other: each guest reaches the Mac and the internet, but not other guests. This applies to app VMs too."),
+                    ("Networks",      "Apple's NAT network isolates VMs from each other. To link machines, give them a private network (macOS 26 and later): `m.vm.network \"private_network\", ip: \"172.16.22.1\"`. Machines on the same subnet share a network; `swiftvm__network: \"name\"` joins one by name, also with app VMs. See **Private Networks** above."),
                     ("No IP?",        "If `vagrant up` waits for an IP address, check for a VPN on the Mac first: it can block the NAT bridge (`bridge100`)."),
                 ]
             ),

@@ -10,7 +10,7 @@ Linux VM.bundle/
 ├── NVRAM             # EFI variable store
 ├── MachineIdentifier # VZGenericMachineIdentifier data
 ├── MACAddress        # NAT NIC MAC, plain text (e.g. "aa:bb:cc:dd:ee:ff")
-├── Config.json       # Settings: CPU, memory, disk size and sync, shared folders, ...
+├── Config.json       # Settings: CPU, memory, disk size and sync, shared folders, networks, ...
 │
 │                     # Runtime files, written while the VM runs; never cloned:
 ├── swiftvm.lock      # Run lock shared by the app and the CLI
@@ -25,6 +25,7 @@ with an install ISO, attaches the ISO as a USB disk).
 Later boots load them; no ISO is needed.
 Cloning (in the app or with `swiftvm create`) copies `Disk.img`,
 `NVRAM` and `Config.json` and writes a new `MachineIdentifier`.
+The clone gets new MAC addresses, for NAT and for its private network NICs.
 
 VM bundles are excluded from git via `.gitignore`.
 
@@ -47,4 +48,5 @@ VM bundles are excluded from git via `.gitignore`.
 
 Optional devices, set in the app: a bridged NIC (needs the
 `com.apple.vm.networking` entitlement, see [`CLAUDE.md`](../CLAUDE.md)),
-a PROFINET L2 NIC (`eth1`, app only) and Rosetta for x86_64 binaries.
+NICs on [private networks](networks.md) (`eth1`, `eth2`, …;
+also `swiftvm configure --network`) and Rosetta for x86_64 binaries.
