@@ -174,6 +174,16 @@ seal() {
     touch "$FIRSTBOOT_MARKER"
     # The whole package cache (xbps-remove -O would keep current packages): ~900 MB.
     rm -rf /var/cache/xbps/*
+    # A kernel update leaves the previous kernel and its modules in place (~200 MB
+    # in the box). vkpurge only lists kernels that are neither running nor the
+    # installed package's, so this cannot remove the one the box boots.
+    if command -v vkpurge >/dev/null 2>&1; then
+        old_kernels="$(vkpurge list)"
+        if [ -n "$old_kernels" ]; then
+            echo "==> Removing old kernels:" $old_kernels
+            vkpurge rm all
+        fi
+    fi
     rm -f /root/.bash_history /home/vagrant/.bash_history
     # Hand freed blocks back to the host so the sparse Disk.img, and so the box,
     # only holds what the guest uses. Sync first: blocks freed by uncommitted
