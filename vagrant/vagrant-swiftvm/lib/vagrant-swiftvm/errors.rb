@@ -20,6 +20,14 @@ module VagrantPlugins
       class IPTimeout < SwiftVMError
         error_key(:ip_timeout)
       end
+
+      class NetworkConfig < SwiftVMError
+        error_key(:network_config)
+      end
+
+      class GuestNetworksUnsupported < SwiftVMError
+        error_key(:guest_networks_unsupported)
+      end
     end
   end
 end

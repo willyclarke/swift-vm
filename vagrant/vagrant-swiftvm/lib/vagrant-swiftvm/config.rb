@@ -45,6 +45,14 @@ module VagrantPlugins
           errors << I18n.t("vagrant_swiftvm.errors.cli_not_found", cli: @cli)
         end
 
+        # Found here, not only when the networks are prepared, so that a mistake
+        # stops `vagrant reload` before it halts the machine.
+        begin
+          Networks.attachments(machine)
+        rescue Errors::NetworkConfig => e
+          errors << e.extra_data[:message]
+        end
+
         { "SwiftVM Provider" => errors }
       end
 

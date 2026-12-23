@@ -25,6 +25,20 @@ module VagrantPlugins
         Provider
       end
 
+      # Void Linux as a guest of its own, so it can have capabilities that
+      # generic Linux lacks. All of Vagrant's Linux capabilities still apply.
+      guest(:void, :linux) do
+        require_relative "guest/void"
+        init!
+        Guest::Void
+      end
+
+      guest_capability(:void, :configure_networks) do
+        require "ipaddr"
+        require_relative "cap/configure_networks"
+        Cap::ConfigureNetworks
+      end
+
       def self.init!
         return if defined?(@_init)
         I18n.load_path << File.expand_path("../../../locales/en.yml", __FILE__)

@@ -261,21 +261,31 @@ m.vm.network "private_network", type: "dhcp"
 ```
 
 - Network name: `swiftvm__network` if given,
-  else `vagrant-<first 8 hex of SHA-256 of the project root>`,
-  so all machines of one Vagrantfile share a network and different projects do
-  not.
-- Subnet: derived from the first static `ip`/`netmask` seen,
-  so the Mac's address is on the same subnet.
+  else `vagrant-<first 8 hex of SHA-256 of the project root and the subnet>`,
+  so machines of one Vagrantfile on the same subnet share a network,
+  and other subnets and other projects get their own.
+  (DHCP networks without a name share one per project.)
+- Subnet: derived from the static `ip`/`netmask`,
+  so the Mac's address (the last usable one, 4.1) is on the same subnet.
+  An `ip` that is the network, broadcast or Mac's address is a configuration
+  error, reported before the machine is touched.
+- MAC: derived from the machine id, the network name and the NIC's position,
+  so it stays the same across `reload` without stored state.
 - New action `PrepareNetworks` (before `Configure`):
-  computes the attachments and applies them with
-  `swiftvm configure --network`/`--no-network`.
-  MACs are kept across `reload`.
+  computes the attachments and replaces the bundle's with
+  `swiftvm configure --no-networks --network ...`.
+  A machine that never had a private network does not call these options,
+  so it still works with an older `swiftvm`.
 - New action `ConfigureGuestNetworks` (after `WaitForCommunicator`):
-  over SSH, writes a static configuration to `/etc/dhcpcd.conf` for Void
-  (`interface eth1` / `static ip_address=172.16.22.1/24`),
-  applies it now with `ip addr`, and brings the link up.
-  Other guests: Vagrant's `configure_networks` guest capability if the guest has
-  one, else an error naming the guest.
+  calls the guest's `configure_networks` capability,
+  or fails with an error naming the guest if it has none.
+  `auto_config: false` on a network skips it.
+- The plugin adds Void Linux as a guest (a child of Vagrant's Linux guest)
+  with that capability: it finds each NIC by MAC,
+  writes a block to `/etc/dhcpcd.conf`
+  (`interface eth1` / `static ip_address=172.16.22.1/24` / `nogateway`),
+  has dhcpcd apply it, and removes other IPv4 addresses from the NIC.
+  This also settles open question 7: no link-local address remains.
 - `forwarded_port` and `public_network` stay unsupported (warning).
 
 ## 8. ProfinetSwitch

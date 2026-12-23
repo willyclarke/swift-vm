@@ -2,6 +2,11 @@ en:
   vagrant_swiftvm:
     creating: "Creating the VM from box '%{box}' (copy-on-write clone)..."
     configuring: "Configuring the VM..."
+    preparing_networks: "Preparing private networks..."
+    configuring_guest_networks: "Configuring the private network interfaces in the guest..."
+    network_unsupported: |-
+      The SwiftVM provider does not support `%{type}` networks; this one is
+      ignored. The VM has NAT networking, and `private_network` links VMs.
     starting: "Starting the VM..."
     stopping: "Stopping the VM..."
     powering_off: "Powering off the VM..."
@@ -37,6 +42,15 @@ en:
         `swiftvm %{command}` failed with exit code %{code}:
 
         %{stderr}
+      network_config: |-
+        The private network configuration cannot be used:
+
+        %{message}
+      guest_networks_unsupported: |-
+        Vagrant cannot configure network interfaces in this guest (%{guest}):
+        it has no `configure_networks` capability. The private network NICs
+        are attached; set `auto_config: false` on the networks in the
+        Vagrantfile and configure the addresses in the guest yourself.
       ip_timeout: |-
         The VM did not get an IP address within %{timeout} seconds.
 

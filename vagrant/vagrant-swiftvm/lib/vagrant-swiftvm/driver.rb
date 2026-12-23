@@ -47,6 +47,12 @@ module VagrantPlugins
         execute("configure", bundle, *args)
       end
 
+      # Replace the bundle's private network NICs with the given
+      # `--network` values (NAME,mac=MAC[,subnet=CIDR][,dhcp]); none removes them all.
+      def configure_networks(bundle, specs)
+        execute("configure", bundle, "--no-networks", *specs.flat_map { |spec| ["--network", spec] })
+      end
+
       # Start the VM in the background; returns once it is running.
       # Already running is not an error.
       def start(bundle, timeout: 30)

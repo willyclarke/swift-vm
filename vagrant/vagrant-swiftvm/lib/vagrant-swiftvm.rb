@@ -8,6 +8,7 @@ module VagrantPlugins
     autoload :Action, lib_path.join("action")
     autoload :Driver, lib_path.join("driver")
     autoload :Errors, lib_path.join("errors")
+    autoload :Networks, lib_path.join("networks")
 
     # Root of the gem, for locating locales.
     def self.source_root
