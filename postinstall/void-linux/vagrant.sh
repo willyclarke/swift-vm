@@ -89,7 +89,13 @@ prepare() {
     if ! id vagrant >/dev/null 2>&1; then
         useradd -m -s /bin/bash vagrant
     fi
-    echo 'vagrant:vagrant' | chpasswd
+    # Not chpasswd: Void's /etc/pam.d/chpasswd has only pam_permit for passwords,
+    # so chpasswd reports success and leaves the account locked.
+    printf 'vagrant\nvagrant\n' | passwd vagrant >/dev/null
+    case "$(passwd -S vagrant)" in
+        "vagrant P "*) ;;
+        *) echo "could not set the password of user vagrant" >&2; exit 1 ;;
+    esac
 
     echo "==> Passwordless sudo for vagrant"
     grep -Eq '^[@#]includedir[[:space:]]+/etc/sudoers.d' /etc/sudoers \
