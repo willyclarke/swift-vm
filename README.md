@@ -131,6 +131,7 @@ See [docs/cli.md](docs/cli.md) and [docs/vagrant.md](docs/vagrant.md).
 | [docs/networks.md](docs/networks.md) | Private networks between VMs: configuring, addresses, troubleshooting |
 | [docs/vm-bundles.md](docs/vm-bundles.md) | Files in a VM bundle, and the devices each VM gets |
 | [docs/vagrant-provider-spec.md](docs/vagrant-provider-spec.md) | Design of the CLI and the Vagrant provider, with test results |
+| [docs/networks-test.md](docs/networks-test.md) | Manual test procedure for private networks |
 | [docs/networks-spec.md](docs/networks-spec.md) | Design of private networks, with test results |
 | [CLAUDE.md](CLAUDE.md) | Notes for contributors: architecture, entitlements, troubleshooting |
 | Howto window in the app (⌘?) | Using the app: cloning, shared folders, Rosetta, private networks, shortcuts |
