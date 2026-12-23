@@ -211,12 +211,13 @@ struct HelpView: View {
             ),
             HelpTopic(
                 icon: "cable.connector", color: .red,
-                title: "PROFINET L2 Link (eth1)",
+                title: "Private Networks",
                 rows: [
-                    ("Purpose",       "Apple NAT isolates guests from each other, so raw Ethernet — PROFINET RT (EtherType 0x8892) and DCP — can't cross between VMs. Enabling this adds a second NIC (`eth1`) on a shared, isolated layer-2 segment. No `com.apple.vm.networking` entitlement and no root helper are needed."),
-                    ("Enable",        "Tick **PROFINET L2 link (eth1)** in Hardware Config on each VM, give each a distinct MAC, then start (or restart) the VM. The NIC is appended after the NAT NIC, so management/SSH stays on `eth0` and the new link is `eth1`."),
-                    ("!",             "Both VMs must run as windows in the **same app process** — open the second VM with **File ▸ New Window (⌘N)**. The hub is in-process only: separate app launches and the headless CLI runner won't share the segment."),
-                    ("Example MACs",  "Use fixed, locally-administered, distinct MACs. gwdev eth1 = `02:50:00:00:22:01`, stat171 eth1 = `02:50:00:00:22:71`. Extra devices (stat173/stat174) just pick their own MAC and join the same segment automatically."),
+                    ("Purpose",       "Apple NAT isolates guests from each other, so neither IP nor raw Ethernet — PROFINET RT (EtherType 0x8892) and DCP — can cross between VMs. A private network is a named, isolated layer-2 segment: every VM that names it gets an extra NIC on it. No `com.apple.vm.networking` entitlement and no root helper are needed."),
+                    ("Add",           "Click **+** next to **Private networks** in Hardware Config, give the network a name (lowercase letters, digits and `-`), and use the same name on the other VMs. Then start (or restart) the VM. The NICs come after the NAT NIC, so management/SSH stays on `eth0` and the networks are `eth1`, `eth2`, …"),
+                    ("Who is linked", "On macOS 26 and later a network links all VMs that name it: app windows, `swiftvm` VMs and Vagrant machines. It appears when the first VM starts and goes away about 10 s after the last one stops."),
+                    ("!",             "On macOS 14 and 15 a network only links VMs running as windows of the **same app process** — open the second VM with **File ▸ New Window (⌘N)**. `swiftvm` VMs leave the NIC out there."),
+                    ("MACs",          "Each NIC gets a random MAC that stays fixed, so a guest can pin its configuration to it; cloning a VM gives the clone new ones. Edit the field to choose your own, for example gwdev eth1 = `02:50:00:00:22:01`, stat171 eth1 = `02:50:00:00:22:71`."),
                     ("gwdev eth1",    "Assign a static IP (no gateway) inside the guest:"),
                     ("",              "`sudo ip addr add 172.16.22.1/24 dev eth1 && sudo ip link set eth1 up`"),
                     ("stat171 eth1",  "And on the device VM:"),
@@ -226,7 +227,9 @@ struct HelpView: View {
                     ("Verify L2",     "Sniff `eth1` on one VM, then generate traffic from the other:"),
                     ("",              "`sudo tcpdump -i eth1 -e`"),
                     ("",              "`ping -c3 172.16.22.171`"),
-                    ("How it works",  "Each `eth1` is a `VZFileHandleNetworkDeviceAttachment` over a `socketpair(AF_UNIX, SOCK_DGRAM)` where one datagram equals one Ethernet frame. An in-process hub reads frames from every VM and floods them to the others; socket buffers are enlarged to ~4 MB to avoid dropping bursty RT traffic."),
+                    ("The Mac",       "On macOS 26 the Mac is on each network too. `swiftvm network list` shows the networks that are up, and the Mac's address is `host` in `~/Library/Application Support/SwiftVM/networks/<name>/network.json`. To choose the subnet, set it from the command line; the Mac then takes its last address (`172.16.22.254`):"),
+                    ("",              "`swiftvm configure <bundle> --network bench,subnet=172.16.22.0/24`"),
+                    ("How it works",  "On macOS 26 each network is a vmnet host-mode network, kept alive by a small owner process (`swiftvm network serve`, started on demand from the copy of `swiftvm` inside the app). On macOS 14 and 15 each NIC is a `VZFileHandleNetworkDeviceAttachment` on an in-process hub that floods frames to the other VMs."),
                 ]
             ),
             HelpTopic(

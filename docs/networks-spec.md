@@ -236,9 +236,17 @@ A `subnet` that overlaps the NAT subnet is refused here already.
   process.
 - The app embeds the `swiftvm` binary as `SwiftVM.app/Contents/Helpers/swiftvm`
   and uses it to start owners.
-  A Run Script build phase runs `make cli` and copies the binary;
-  it must be signed with the app's identity and hardened runtime for
-  notarization (`make dmg` / `make notarize`).
+  The build phase "Embed swiftvm Helper" (`scripts/embed-cli.sh`) runs
+  `make cli`, copies the binary and signs it with the app's identity,
+  with the hardened runtime when the app has it (needed for notarization,
+  `make dmg` / `make notarize`).
+  The helper is built for the Mac's own architecture only.
+- A VM whose app and owner are signed differently still works:
+  tested with an ad hoc signed app and helper with different identifiers.
+- If the helper is missing, a VM with private networks does not start,
+  and the error says why.
+- The section has no fields for subnet and DHCP;
+  values set with `swiftvm configure` are kept.
 - The Howto topic "PROFINET L2 Link (eth1)" becomes "Private Networks",
   keeping the PROFINET examples.
 
@@ -287,8 +295,7 @@ Its file-handle attachment code stays as is.
 2. **VMs on networks (CLI).**
    `networks` in `VMConfig` with migration,
    builder support, `swiftvm configure --network`.
-   Until phase 3 the app keeps `profinetEnabled`/`profinetMAC` as a view of
-   the attachment named `profinet` and always uses the in-process hub
+   Until phase 3 the app always uses the in-process hub
    (one per network name).
    *Done when:* two `swiftvm` VMs on network `bench` ping each other over `eth1`
    and exchange EtherType 0x8892 frames,

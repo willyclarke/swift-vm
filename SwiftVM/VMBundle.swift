@@ -111,28 +111,6 @@ struct VMConfig: Codable {
     /// (e.g. PROFINET RT) that Apple NAT blocks.
     var networks: [PrivateNetworkAttachment]
 
-    /// The app's "PROFINET L2 link" switch: an attachment to the network `profinet`.
-    /// Kept until the app has a private networks section (spec phase 3).
-    var profinetEnabled: Bool {
-        get { networks.contains { $0.name == PrivateNetworkAttachment.profinetName } }
-        set {
-            if !newValue {
-                networks.removeAll { $0.name == PrivateNetworkAttachment.profinetName }
-            } else if !profinetEnabled {
-                networks.append(PrivateNetworkAttachment(name: PrivateNetworkAttachment.profinetName, mac: ""))
-            }
-        }
-    }
-    /// MAC of the `profinet` attachment; "" (and not settable) while there is none.
-    var profinetMAC: String {
-        get { networks.first { $0.name == PrivateNetworkAttachment.profinetName }?.mac ?? "" }
-        set {
-            if let index = networks.firstIndex(where: { $0.name == PrivateNetworkAttachment.profinetName }) {
-                networks[index].mac = newValue
-            }
-        }
-    }
-
     /// `profinetEnabled`/`profinetMAC` are read from old configs but no longer written.
     private enum CodingKeys: String, CodingKey {
         case cpuCount, memoryGB, sharedFolders, diskSizeGB, rosettaEnabled, bridgedInterfaceID,

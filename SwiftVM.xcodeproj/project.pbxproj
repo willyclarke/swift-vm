@@ -116,6 +116,7 @@
 				AA000000000000300000AABB /* Sources */,
 				AA000000000000310000AABB /* Frameworks */,
 				AA000000000000320000AABB /* Resources */,
+				AA000000000000370000AABB /* Embed swiftvm Helper */,
 			);
 			buildRules = (
 			);
@@ -189,6 +190,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "bash \"$SRCROOT/scripts/update-build-info.sh\"\n";
+		};
+		AA000000000000370000AABB /* Embed swiftvm Helper */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed swiftvm Helper";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "bash \"$SRCROOT/scripts/embed-cli.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

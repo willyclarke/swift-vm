@@ -26,6 +26,9 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
     /// The bundle's run lock, held while this window runs the VM. Shared with the `swiftvm`
     /// CLI and other windows, so two processes never open the same Disk.img.
     private var runLock: BundleRunLock?
+    /// The `PrivateNetworkClient` of the running VM's private networks (macOS 26 and
+    /// later). It counts as a user of each network until it is released.
+    private var networkClient: AnyObject?
     /// Catches stops that skip the delegate, e.g. `vm.stop()` when the window is closed.
     private var stateObservation: NSKeyValueObservation?
 
@@ -183,6 +186,19 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         vmConfig.sharedFolders[i].readOnly.toggle()
     }
 
+    /// Add a NIC on a private network, with a random MAC and the first unused name
+    /// of `net1`, `net2`, ...
+    func addPrivateNetwork() {
+        let used = Set(vmConfig.networks.map(\.name))
+        let name = (1...).lazy.map { "net\($0)" }.first { !used.contains($0) }!
+        vmConfig.networks.append(PrivateNetworkAttachment(name: name))
+    }
+
+    func removePrivateNetwork(at index: Int) {
+        guard vmConfig.networks.indices.contains(index) else { return }
+        vmConfig.networks.remove(at: index)
+    }
+
     private func openFolderPicker(title: String, startingAt dir: URL? = nil,
                                   completion: @escaping (URL) -> Void) {
         let panel = NSOpenPanel()
@@ -235,11 +251,13 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
             Self.saveBookmark(for: bundle.url)
             try takeRunLock()
             try bundle.saveConfig(vmConfig)
-            let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: isoURL, vmConfig: vmConfig)
+            let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: isoURL, vmConfig: vmConfig,
+                                                          privateNetwork: try privateNetworkProvider())
             launch(configuration: config)
         } catch {
             isStarting = false
             runLock = nil
+            networkClient = nil
             try? bundle.delete()
             showError(error)
         }
@@ -249,12 +267,32 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         isStarting = true
         do {
             try takeRunLock()
-            let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: nil, vmConfig: vmConfig)
+            let config = try VMConfigurationBuilder.build(bundle: bundle, installISO: nil, vmConfig: vmConfig,
+                                                          privateNetwork: try privateNetworkProvider())
             launch(configuration: config)
         } catch {
             isStarting = false
             runLock = nil
+            networkClient = nil
             showError(error)
+        }
+    }
+
+    /// How the configuration builder reaches the VM's private networks. On macOS 26 and
+    /// later they are vmnet networks shared with `swiftvm` VMs, kept alive by owner
+    /// processes that the embedded `swiftvm` helper runs. Returns `nil` on older systems
+    /// (the builder then uses the in-process hub) or when the VM has no private network.
+    private func privateNetworkProvider() throws -> ((PrivateNetworkAttachment) throws -> VZNetworkDeviceAttachment)? {
+        guard #available(macOS 26.0, *), !vmConfig.networks.isEmpty else { return nil }
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/swiftvm")
+        guard FileManager.default.isExecutableFile(atPath: helper.path) else {
+            throw MissingHelperError(path: helper.path)
+        }
+        let client = PrivateNetworkClient(helper: helper) { print("Private network: \($0)") }
+        networkClient = client
+        return { attachment in
+            VZVmnetNetworkDeviceAttachment(network: try client.network(named: attachment.name,
+                                                                       settings: attachment.settings))
         }
     }
 
@@ -302,6 +340,7 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         virtualMachine = nil
         windowController = nil
         runLock = nil
+        networkClient = nil
         isRunning = false
     }
 
@@ -340,6 +379,16 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         attachmentWasDisconnectedWithError error: Error
     ) {
         print("Network attachment disconnected: \(error.localizedDescription)")
+    }
+}
+
+/// The app bundle lacks the `swiftvm` helper that starts private networks.
+struct MissingHelperError: LocalizedError {
+    let path: String
+
+    var errorDescription: String? {
+        "This VM has private networks, but this copy of SwiftVM has no swiftvm helper at \(path). "
+            + "Rebuild the app, or remove the private networks in Hardware Config."
     }
 }
 

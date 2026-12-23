@@ -190,43 +190,7 @@ struct ContentView: View {
                           : "Rosetta is not installed — run 'softwareupdate --install-rosetta' in Terminal")
                 }
 
-                Toggle(isOn: $manager.vmConfig.profinetEnabled) {
-                    Label("PROFINET L2 link (eth1)", systemImage: "cable.connector")
-                        .font(.caption)
-                }
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .disabled(manager.isRunning)
-                .help("Add a second virtio NIC on a shared, isolated layer-2 segment for raw-Ethernet guest↔guest traffic (e.g. PROFINET RT). VMs must run as windows in the same app process (⌘N) to reach each other.")
-                .onChange(of: manager.vmConfig.profinetEnabled) { enabled in
-                    // Seed a valid default MAC on enable so eth1 actually appears — an empty
-                    // field is only a placeholder and would silently skip the NIC. Edit it to
-                    // keep each VM's eth1 MAC distinct (see the Howto for per-VM values).
-                    if enabled && manager.vmConfig.profinetMAC.isEmpty {
-                        manager.vmConfig.profinetMAC = "02:50:00:00:22:01"
-                    }
-                }
-
-                if manager.vmConfig.profinetEnabled {
-                    HStack(spacing: 6) {
-                        Text("eth1 MAC")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        TextField("02:50:00:00:22:01", text: $manager.vmConfig.profinetMAC)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption, design: .monospaced))
-                            .frame(width: 170)
-                            .disabled(manager.isRunning)
-                        if !manager.vmConfig.profinetMAC.isEmpty && !isValidMAC(manager.vmConfig.profinetMAC) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                                .help("Not a valid MAC address — the second NIC will be skipped.")
-                        }
-                    }
-                    .padding(.leading, 18)
-                    .help("Fixed, locally-administered unicast MAC for eth1. Must be distinct per VM and stable across boots so the guest can pin a static IP.")
-                }
+                privateNetworksSection
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,6 +199,108 @@ struct ContentView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    // MARK: - Private networks
+
+    private var privateNetworksSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Label("Private networks", systemImage: "cable.connector")
+                    .font(.caption)
+                Button {
+                    manager.addPrivateNetwork()
+                } label: {
+                    Image(systemName: "plus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Add a NIC on a private network")
+            }
+            .help(privateNetworksHelp)
+
+            ForEach(Array(manager.vmConfig.networks.indices), id: \.self) { index in
+                privateNetworkRow(index)
+            }
+
+            if !manager.vmConfig.networks.isEmpty {
+                Text(privateNetworksNote)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 18)
+            }
+        }
+        .controlSize(.small)
+        .disabled(manager.isRunning)
+    }
+
+    private func privateNetworkRow(_ index: Int) -> some View {
+        let name = networkField(index, \.name)
+        let mac = networkField(index, \.mac)
+        return HStack(spacing: 6) {
+            Text("eth\(index + 1)")
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .leading)
+            TextField("network name", text: name)
+                .textFieldStyle(.roundedBorder)
+                .font(.caption)
+                .frame(width: 130)
+                .help("VMs that name the same network reach each other. Lowercase letters, digits and \"-\".")
+            TextField("02:50:00:00:22:01", text: mac)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(.caption, design: .monospaced))
+                .frame(width: 150)
+                .help("Fixed MAC of this NIC. Must be distinct per VM and stable across boots so the guest can pin a static IP.")
+            if !NetworkStore.isValidName(name.wrappedValue) {
+                networkWarning("Not a valid network name: use lowercase letters, digits and \"-\", at most \(NetworkStore.maxNameLength) characters.")
+            } else if !isValidMAC(mac.wrappedValue) {
+                networkWarning("Not a valid MAC address — this NIC will be skipped.")
+            }
+            Button {
+                manager.removePrivateNetwork(at: index)
+            } label: {
+                Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless)
+            .help("Remove this NIC")
+        }
+        .padding(.leading, 18)
+    }
+
+    private func networkWarning(_ text: String) -> some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .font(.caption2)
+            .foregroundStyle(.orange)
+            .help(text)
+    }
+
+    /// A binding to one field of an attachment that stays valid while SwiftUI still
+    /// holds the row of an attachment that was just removed.
+    private func networkField(_ index: Int, _ keyPath: WritableKeyPath<PrivateNetworkAttachment, String>) -> Binding<String> {
+        Binding(
+            get: {
+                let networks = manager.vmConfig.networks
+                return index < networks.count ? networks[index][keyPath: keyPath] : ""
+            },
+            set: { value in
+                guard index < manager.vmConfig.networks.count else { return }
+                manager.vmConfig.networks[index][keyPath: keyPath] = value
+            })
+    }
+
+    private var privateNetworksHelp: String {
+        "Extra virtio NICs on named, isolated layer-2 networks for guest↔guest traffic, "
+            + "including raw Ethernet such as PROFINET RT. VMs that name the same network reach each other."
+    }
+
+    private var privateNetworksNote: String {
+        if #available(macOS 26.0, *) {
+            return "Guests see these as eth1, eth2, … after the NAT NIC. A network links all VMs that name it: "
+                + "app windows and swiftvm VMs alike."
+        }
+        return "Guests see these as eth1, eth2, … after the NAT NIC. On this macOS a network only links VMs "
+            + "in windows of this app (⌘N); sharing with swiftvm VMs needs macOS 26."
     }
 
     @ViewBuilder
