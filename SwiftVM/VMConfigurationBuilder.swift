@@ -9,10 +9,17 @@ enum VMConfigurationBuilder {
     /// `headless` is for the `swiftvm` CLI: it leaves out graphics, audio, keyboard, pointer and
     /// the SPICE console (no window to show them in, and host audio input would trigger a
     /// microphone prompt), and attaches a serial console to `<bundle>/console.log` instead.
-    /// The PROFINET NIC is skipped (its hub is in-process), and so is the bridged NIC when the
-    /// process lacks `com.apple.vm.networking`.
+    /// The bridged NIC is skipped when the process lacks `com.apple.vm.networking`.
+    ///
+    /// `privateNetwork` gives the attachment for a private network NIC, normally from a
+    /// `PrivateNetworkClient` (macOS 26) that the caller keeps alive while the VM runs;
+    /// an error it throws fails the build. Without it the NICs use the in-process
+    /// `ProfinetSwitch` hub of their network, or are skipped when `headless`: a hub only
+    /// links VMs in one process, and the CLI runs one process per VM.
     static func build(bundle: VMBundle, installISO: URL?, vmConfig: VMConfig,
-                      headless: Bool = false) throws -> VZVirtualMachineConfiguration {
+                      headless: Bool = false,
+                      privateNetwork: ((PrivateNetworkAttachment) throws -> VZNetworkDeviceAttachment)? = nil
+    ) throws -> VZVirtualMachineConfiguration {
         let config = VZVirtualMachineConfiguration()
         config.cpuCount = clampedCPUCount(vmConfig.cpuCount)
         config.memorySize = clampedMemorySize(UInt64(vmConfig.memoryGB) * 1_024 * 1_024 * 1_024)
@@ -45,13 +52,12 @@ enum VMConfigurationBuilder {
                .first(where: { $0.identifier == vmConfig.bridgedInterfaceID }) {
             networkDevices.append(try bridgedNetwork(bundle: bundle, interface: iface))
         }
-        // Opt-in second NIC (eth1) on the shared PROFINET L2 segment. Appended last so it
-        // enumerates after the NAT NIC in the guest. The existing NAT NIC is untouched.
-        if headless && vmConfig.profinetEnabled {
-            // The hub only connects VMs in one process; the CLI runs one process per VM.
-            fputs("PROFINET NIC skipped: not supported for headless VMs\n", stderr)
-        } else if let profinet = profinetNetwork(vmConfig: vmConfig) {
-            networkDevices.append(profinet)
+        // Private network NICs, in config order. Appended last so they enumerate after
+        // the NAT NIC in the guest (eth1, eth2, ...). The NAT NIC is untouched.
+        for attachment in vmConfig.networks {
+            if let device = try privateNetworkDevice(attachment, headless: headless, provider: privateNetwork) {
+                networkDevices.append(device)
+            }
         }
         config.networkDevices = networkDevices
         if headless {
@@ -137,22 +143,33 @@ enum VMConfigurationBuilder {
         return device
     }
 
-    /// Build the opt-in PROFINET NIC (eth1), attached to the in-process `ProfinetSwitch`
-    /// hub via `VZFileHandleNetworkDeviceAttachment`. Returns `nil` when disabled or when
-    /// the configured MAC is missing/invalid, in which case no second NIC is added.
-    private static func profinetNetwork(vmConfig: VMConfig) -> VZVirtioNetworkDeviceConfiguration? {
-        guard vmConfig.profinetEnabled else { return nil }
-        guard let mac = VZMACAddress(string: vmConfig.profinetMAC.trimmingCharacters(in: .whitespaces)) else {
-            fputs("PROFINET NIC skipped: invalid MAC \"\(vmConfig.profinetMAC)\"\n", stderr)
-            return nil
-        }
-        guard let fileHandle = ProfinetSwitch.shared.makeAttachmentFileHandle(macString: mac.string) else {
-            fputs("PROFINET NIC skipped: could not create hub socket\n", stderr)
+    /// Build the NIC of one private network attachment: through `provider` if there is
+    /// one, else on the in-process `ProfinetSwitch` hub of the network via
+    /// `VZFileHandleNetworkDeviceAttachment`. Returns `nil`, with a line on stderr, when
+    /// the NIC has to be left out: the MAC is missing or invalid, or there is no way to
+    /// reach the network from this process.
+    private static func privateNetworkDevice(
+        _ attachment: PrivateNetworkAttachment, headless: Bool,
+        provider: ((PrivateNetworkAttachment) throws -> VZNetworkDeviceAttachment)?
+    ) throws -> VZVirtioNetworkDeviceConfiguration? {
+        let skipped = "NIC on private network \"\(attachment.name)\" skipped"
+        guard let mac = VZMACAddress(string: attachment.mac.trimmingCharacters(in: .whitespaces)) else {
+            fputs("\(skipped): invalid MAC \"\(attachment.mac)\"\n", stderr)
             return nil
         }
         let device = VZVirtioNetworkDeviceConfiguration()
-        device.attachment = VZFileHandleNetworkDeviceAttachment(fileHandle: fileHandle)
         device.macAddress = mac
+        if let provider {
+            device.attachment = try provider(attachment)
+        } else if headless {
+            fputs("\(skipped): private networks need macOS 26 or later for headless VMs\n", stderr)
+            return nil
+        } else if let fileHandle = ProfinetSwitch.named(attachment.name).makeAttachmentFileHandle(macString: mac.string) {
+            device.attachment = VZFileHandleNetworkDeviceAttachment(fileHandle: fileHandle)
+        } else {
+            fputs("\(skipped): could not create hub socket\n", stderr)
+            return nil
+        }
         return device
     }
 

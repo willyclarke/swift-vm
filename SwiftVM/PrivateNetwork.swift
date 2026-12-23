@@ -23,8 +23,13 @@ struct IPv4Subnet: Equatable, CustomStringConvertible {
 
     var mask: UInt32 { prefixLength == 0 ? 0 : ~UInt32(0) << UInt32(32 - prefixLength) }
     var description: String { "\(IPv4Subnet.dotted(address))/\(prefixLength)" }
-    /// The Mac's address on a vmnet network: the one after the network address.
-    var hostAddress: String { IPv4Subnet.dotted(address + 1) }
+    /// The first address after the network address: where vmnet puts the Mac on a
+    /// subnet that it chose itself.
+    var firstHost: UInt32 { address + 1 }
+    /// The last address before the broadcast address: where the Mac goes on a subnet
+    /// given with `--subnet`, so the low addresses (`.1` for a gateway or controller)
+    /// stay free for guests.
+    var lastHost: UInt32 { (address | ~mask) - 1 }
 
     init(address: UInt32, mask: UInt32) {
         self.address = address & mask
@@ -67,11 +72,7 @@ struct IPv4Subnet: Equatable, CustomStringConvertible {
     /// Call it before a network is created, not when joining one that is up:
     /// by then the Mac is on the subnet through the network's own bridge.
     func checkFreeForPrivateNetwork() throws {
-        if overlaps(IPv4Subnet.defaultNAT) {
-            throw PrivateNetworkError("subnet \(self) overlaps \(IPv4Subnet.defaultNAT), the NAT network "
-                                      + "that every VM has on its first NIC; choose another subnet, "
-                                      + "for example 172.16.22.0/24")
-        }
+        try checkNotNAT()
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return }
         defer { freeifaddrs(list) }
@@ -92,7 +93,17 @@ struct IPv4Subnet: Equatable, CustomStringConvertible {
         }
     }
 
-    private static func dotted(_ value: UInt32) -> String {
+    /// The part of `checkFreeForPrivateNetwork` that never depends on what is running,
+    /// so it can also be checked when a VM is configured.
+    func checkNotNAT() throws {
+        if overlaps(IPv4Subnet.defaultNAT) {
+            throw PrivateNetworkError("subnet \(self) overlaps \(IPv4Subnet.defaultNAT), the NAT network "
+                                      + "that every VM has on its first NIC; choose another subnet, "
+                                      + "for example 172.16.22.0/24")
+        }
+    }
+
+    static func dotted(_ value: UInt32) -> String {
         "\(value >> 24).\(value >> 16 & 0xff).\(value >> 8 & 0xff).\(value & 0xff)"
     }
 }
@@ -109,8 +120,10 @@ struct PrivateNetworkSettings: Equatable {
 /// Contents of `network.json`, written by the owner once the network is up.
 struct PrivateNetworkInfo: Codable, Equatable {
     var name: String
-    /// CIDR; the Mac has the first address after the network address.
     var subnet: String
+    /// The Mac's address on the network: the last usable one of a subnet given with
+    /// `--subnet` (172.16.22.254 in 172.16.22.0/24), the first of one that vmnet chose.
+    var host: String
     var dhcp: Bool
     /// pid of the owner process (`swiftvm network serve`).
     var pid: Int32
@@ -290,7 +303,8 @@ enum VmnetNetwork {
 
     /// Create a host-mode network: guests and the Mac, no route to the internet.
     /// It lives until the returned reference is released or the process exits.
-    static func create(settings: PrivateNetworkSettings) throws -> vmnet_network_ref {
+    /// `host` is the Mac's address on it.
+    static func create(settings: PrivateNetworkSettings) throws -> (network: vmnet_network_ref, host: String) {
         var status = vmnet_return_t.VMNET_SUCCESS
         guard let config = vmnet_network_configuration_create(.VMNET_HOST_MODE, &status) else {
             throw PrivateNetworkError("could not create a vmnet network configuration: \(describe(status))")
@@ -303,7 +317,10 @@ enum VmnetNetwork {
         // No surprise IPv6 addresses on the guests' private NICs.
         vmnet_network_configuration_disable_router_advertisement(config)
         if let subnet = settings.subnet {
-            var address = in_addr(s_addr: subnet.address.bigEndian)
+            // vmnet gives the Mac exactly the address passed here (tested on macOS 26.7:
+            // the network address itself makes the bridge 172.16.22.0), so pass the one
+            // the Mac should have.
+            var address = in_addr(s_addr: subnet.lastHost.bigEndian)
             var mask = in_addr(s_addr: subnet.mask.bigEndian)
             status = vmnet_network_configuration_set_ipv4_subnet(config, &address, &mask)
             guard status == .VMNET_SUCCESS else {
@@ -322,7 +339,9 @@ enum VmnetNetwork {
             }
             throw PrivateNetworkError("could not create the vmnet network: \(describe(status))\(hint)")
         }
-        return network
+        // Without a subnet vmnet picks one and puts the Mac at its first address.
+        let host = settings.subnet?.lastHost ?? subnet(of: network).firstHost
+        return (network, IPv4Subnet.dotted(host))
     }
 
     static func subnet(of network: vmnet_network_ref) -> IPv4Subnet {

@@ -41,6 +41,8 @@ func logEvent(_ message: String) {
 struct ParsedArgs {
     var positionals: [String] = []
     var values: [String: String] = [:]
+    /// Values of options that may be given more than once, in command-line order.
+    var lists: [String: [String]] = [:]
     var flags: Set<String> = []
 
     /// Exactly one positional argument: the bundle path, resolved against the current directory.
@@ -63,8 +65,9 @@ struct ParsedArgs {
 }
 
 /// Parse `--name value`, `--name=value` and `--flag` options; everything else is positional.
-/// `--` ends option parsing.
-func parseArgs(_ args: [String], valueOptions: Set<String> = [], flagOptions: Set<String> = []) throws -> ParsedArgs {
+/// `listOptions` take a value like `valueOptions` but may be repeated. `--` ends option parsing.
+func parseArgs(_ args: [String], valueOptions: Set<String> = [], listOptions: Set<String> = [],
+               flagOptions: Set<String> = []) throws -> ParsedArgs {
     var result = ParsedArgs()
     var i = 0
     var optionsEnded = false
@@ -85,13 +88,19 @@ func parseArgs(_ args: [String], valueOptions: Set<String> = [], flagOptions: Se
             inlineValue = String(name[name.index(after: eq)...])
             name = String(name[..<eq])
         }
-        if valueOptions.contains(name) {
+        if valueOptions.contains(name) || listOptions.contains(name) {
+            let value: String
             if let inlineValue {
-                result.values[name] = inlineValue
+                value = inlineValue
             } else {
                 guard i < args.count else { throw CLIError.usage("--\(name) needs a value") }
-                result.values[name] = args[i]
+                value = args[i]
                 i += 1
+            }
+            if listOptions.contains(name) {
+                result.lists[name, default: []].append(value)
+            } else {
+                result.values[name] = value
             }
         } else if flagOptions.contains(name), inlineValue == nil {
             result.flags.insert(name)

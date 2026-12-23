@@ -37,9 +37,11 @@ enum BundleCommands {
 
     // MARK: configure
 
-    /// `swiftvm configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync MODE]`
+    /// `swiftvm configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync MODE]
+    /// [--network NAME[,mac=MAC][,subnet=CIDR][,dhcp[=on|off]]]... [--no-network NAME]... [--no-networks]`
     static func configure(_ args: [String]) throws {
-        let parsed = try parseArgs(args, valueOptions: ["cpus", "memory-gb", "disk-sync"])
+        let parsed = try parseArgs(args, valueOptions: ["cpus", "memory-gb", "disk-sync"],
+                                   listOptions: ["network", "no-network"], flagOptions: ["no-networks"])
         let bundle = try parsed.bundle()
         try bundle.requireCreated()
 
@@ -67,6 +69,17 @@ enum BundleCommands {
             }
             config.diskSyncMode = mode
         }
+        // Removals first, so one command can replace the attachments.
+        if parsed.flags.contains("no-networks") {
+            config.networks.removeAll()
+        }
+        for name in parsed.lists["no-network"] ?? [] {
+            try requireNetworkName(name, option: "--no-network")
+            config.networks.removeAll { $0.name == name }
+        }
+        for spec in parsed.lists["network"] ?? [] {
+            try applyNetwork(spec, to: &config)
+        }
 
         do {
             try bundle.saveConfig(config)
@@ -75,6 +88,63 @@ enum BundleCommands {
         }
         if bundle.isRunLocked {
             logError("\(bundle.url.path) is running; the new settings take effect at the next start")
+        }
+    }
+
+    /// Add the attachment that `--network NAME[,mac=MAC][,subnet=CIDR][,dhcp[=on|off]]`
+    /// describes, or update the one with that name; settings it does not mention are kept.
+    private static func applyNetwork(_ spec: String, to config: inout VMConfig) throws {
+        var parts = spec.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        let name = parts.removeFirst()
+        try requireNetworkName(name, option: "--network")
+
+        let index = config.networks.firstIndex { $0.name == name }
+        // A new attachment gets a random MAC unless one is given.
+        var attachment = index.map { config.networks[$0] } ?? PrivateNetworkAttachment(name: name)
+        for part in parts {
+            let key = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            let value = key.count == 2 ? key[1] : nil
+            switch (key[0], value) {
+            case ("mac", let raw?):
+                // Locally administered or not is the user's call; multicast cannot be a NIC's address.
+                guard let mac = VZMACAddress(string: raw), let first = UInt8(mac.string.prefix(2), radix: 16),
+                      first & 1 == 0 else {
+                    throw CLIError.usage("--network \(name): \"\(raw)\" is not a unicast MAC address "
+                                         + "(expected e.g. 02:50:00:00:22:01)")
+                }
+                attachment.mac = mac.string
+            case ("subnet", let raw?):
+                do {
+                    let subnet = try IPv4Subnet(cidr: raw)
+                    try subnet.checkNotNAT()
+                    attachment.subnet = subnet.description
+                } catch {
+                    throw CLIError.usage("--network \(name): \(error.localizedDescription)")
+                }
+            case ("dhcp", nil), ("dhcp", "on"):
+                attachment.dhcp = true
+            case ("dhcp", "off"):
+                attachment.dhcp = false
+            default:
+                throw CLIError.usage("--network \(name): cannot use \"\(part)\"; "
+                                     + "expected mac=MAC, subnet=CIDR, dhcp, dhcp=on or dhcp=off")
+            }
+        }
+        if let other = config.networks.first(where: { $0.name != name && $0.mac.lowercased() == attachment.mac.lowercased() }) {
+            throw CLIError.usage("--network \(name): MAC \(attachment.mac) is already used by this VM's NIC "
+                                 + "on network \"\(other.name)\"")
+        }
+        if let index {
+            config.networks[index] = attachment
+        } else {
+            config.networks.append(attachment)
+        }
+    }
+
+    private static func requireNetworkName(_ name: String, option: String) throws {
+        guard NetworkStore.isValidName(name) else {
+            throw CLIError.usage("\(option): invalid network name \"\(name)\": use lowercase letters, digits "
+                                 + "and \"-\", at most \(NetworkStore.maxNameLength) characters")
         }
     }
 

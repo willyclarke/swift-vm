@@ -91,7 +91,14 @@ Defaults: DHCP off (guests use static addresses; PROFINET devices do),
 router advertisement off (no surprise IPv6 addresses on `eth1`),
 subnet chosen by vmnet (a free /24 under 192.168/16).
 `--subnet` picks the subnet, for example `172.16.22.0/24`;
-the Mac takes the first address.
+the Mac takes the **last** usable address (`172.16.22.254`),
+so low addresses such as `.1` stay free for a gateway or controller VM.
+(vmnet gives the Mac exactly the address passed to
+`vmnet_network_configuration_set_ipv4_subnet`,
+so the owner passes that one, not the network address.)
+On a subnet that vmnet chose, the Mac is at the first address (`.1`):
+that is vmnet's own choice.
+`network.json` records the Mac's address as `host`.
 `--dhcp` turns on vmnet's DHCP server.
 
 Host mode keeps the Mac on the network,
@@ -107,7 +114,7 @@ Isolation from the Mac (vmnet's isolation key) is a possible later option.
 | `owner.lock` | `flock(LOCK_EX)` held by the owner process for its whole life. Source of truth for "network is up". |
 | `users.lock` | Every process with a VM on the network holds `flock(LOCK_SH)` on it while the VM runs. The owner uses it to see whether anyone is left. |
 | `network.bin` | The 120-byte serialization, written by the owner after `vmnet_network_create` succeeds. |
-| `network.json` | Name, subnet, DHCP, owner pid, creation time. Written with `network.bin`; read by `swiftvm network list` and the app. |
+| `network.json` | Name, subnet, the Mac's address (`host`), DHCP, owner pid, creation time. Written with `network.bin`; read by `swiftvm network list` and the app. |
 | `owner.log` | Output of an automatically started owner. |
 
 Locks are used exactly as for bundles (`swiftvm.lock`):
@@ -185,6 +192,8 @@ New field, replacing `profinetEnabled` / `profinetMAC`:
   so guests can pin configuration to it.
 - `subnet` and `dhcp` are optional network settings,
   used if this VM starts the owner.
+- `VMBundle.clone(from:)` gives every attachment of the clone a new random MAC,
+  so a clone and its source do not clash on a shared network.
 - Migration: a config with `profinetEnabled: true` loads as one attachment
   `{ "name": "profinet", "mac": <profinetMAC> }`.
   The old keys are no longer written.
@@ -208,12 +217,15 @@ macOS 26.
 ### 5.3 CLI
 
 ```text
-swiftvm configure <bundle> --network NAME[,mac=MAC][,subnet=CIDR][,dhcp]   (repeatable)
+swiftvm configure <bundle> --network NAME[,mac=MAC][,subnet=CIDR][,dhcp[=on|off]]   (repeatable)
 swiftvm configure <bundle> --no-network NAME
 swiftvm configure <bundle> --no-networks
 ```
 
 `--network` adds or updates one attachment; `--no-network` removes one.
+Settings that an update does not mention are kept, the MAC included.
+Removals are applied before additions.
+A `subnet` that overlaps the NAT subnet is refused here already.
 
 ## 6. App
 
@@ -275,6 +287,9 @@ Its file-handle attachment code stays as is.
 2. **VMs on networks (CLI).**
    `networks` in `VMConfig` with migration,
    builder support, `swiftvm configure --network`.
+   Until phase 3 the app keeps `profinetEnabled`/`profinetMAC` as a view of
+   the attachment named `profinet` and always uses the in-process hub
+   (one per network name).
    *Done when:* two `swiftvm` VMs on network `bench` ping each other over `eth1`
    and exchange EtherType 0x8892 frames,
    and the network disappears after both stop.
@@ -300,7 +315,7 @@ Its file-handle attachment code stays as is.
   used).
 - Data path: ping both ways; ARP entries show the configured MACs;
   EtherType 0x8892 broadcast and unicast frames arrive (`tcpdump -e`);
-  Mac reaches the guests at the subnet's `.1`.
+  Mac reaches the guests, and they reach it at `host` from `network.json`.
 - Isolation: VMs on different networks cannot reach each other;
   NAT still isolates guests from each other.
 - App + CLI on one network; app quit does not affect CLI VMs.
@@ -334,3 +349,12 @@ Its file-handle attachment code stays as is.
 5. **Isolated mode.**
    Whether to offer networks without the Mac (vmnet's isolation key) for test
    benches that must not see host traffic.
+6. **The Mac's address and `.1`.** *Found in phase 2; decided.*
+   With `--subnet` the Mac is at the last usable address (4.1),
+   so guests can use `.1` as in the examples of sections 1 and 7.
+   Still open: a subnet that vmnet chose has the Mac at `.1`,
+   and with `--dhcp` it is not tested which addresses vmnet hands out.
+7. **Link-local addresses.** *Found in phase 2.*
+   With DHCP off, `dhcpcd` in a Void guest gives `eth1` a 169.254.x.x address
+   next to the static one.
+   Phase 4's guest configuration should turn that off for the interface.

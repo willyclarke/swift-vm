@@ -1,5 +1,6 @@
 import Foundation
 import Virtualization
+import vmnet
 
 /// `swiftvm run <bundle>`: run the VM in the foreground until the guest stops.
 /// `swiftvm start` launches this command in the background.
@@ -31,6 +32,9 @@ final class VMRunner: NSObject, VZVirtualMachineDelegate {
     private var signalSources: [DispatchSourceSignal] = []
     private var shutdownRequested = false
     private var forceStopping = false
+    /// The `PrivateNetworkClient` of the VM's private networks. Held for the life of the
+    /// process: it keeps the networks' owners running.
+    private var networkClient: AnyObject?
 
     init(bundle: VMBundle, lock: BundleRunLock) {
         self.bundle = bundle
@@ -41,8 +45,10 @@ final class VMRunner: NSObject, VZVirtualMachineDelegate {
         try "\(getpid())\n".write(to: bundle.pidURL, atomically: true, encoding: .utf8)
         try writeState("starting")
 
+        let vmConfig = bundle.loadConfig()
         let config = try VMConfigurationBuilder.build(
-            bundle: bundle, installISO: nil, vmConfig: bundle.loadConfig(), headless: true)
+            bundle: bundle, installISO: nil, vmConfig: vmConfig, headless: true,
+            privateNetwork: try privateNetworkProvider(for: vmConfig))
         let vm = VZVirtualMachine(configuration: config)
         vm.delegate = self
         self.vm = vm
@@ -62,6 +68,27 @@ final class VMRunner: NSObject, VZVirtualMachineDelegate {
                 logEvent("failed to start: \(error.localizedDescription)")
                 finish(.failure)
             }
+        }
+    }
+
+    // MARK: Private networks
+
+    /// How the configuration builder gets the VM's private networks, or `nil` if it has
+    /// none or macOS is older than 26 (the builder then skips the NICs with a warning).
+    private func privateNetworkProvider(
+        for vmConfig: VMConfig
+    ) throws -> ((PrivateNetworkAttachment) throws -> VZNetworkDeviceAttachment)? {
+        guard #available(macOS 26.0, *), !vmConfig.networks.isEmpty else { return nil }
+        guard let executable = Bundle.main.executablePath else {
+            throw CLIError.failure("cannot determine the path of the swiftvm executable")
+        }
+        let client = PrivateNetworkClient(helper: URL(fileURLWithPath: executable)) { logEvent("warning: \($0)") }
+        networkClient = client
+        return { attachment in
+            let network = try client.network(named: attachment.name, settings: attachment.settings)
+            logEvent("NIC \(attachment.mac) on private network \"\(attachment.name)\" "
+                     + "(\(client.info(for: attachment.name)?.subnet ?? "unknown subnet"))")
+            return VZVmnetNetworkDeviceAttachment(network: network)
         }
     }
 

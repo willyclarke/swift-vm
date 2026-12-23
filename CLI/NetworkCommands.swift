@@ -41,12 +41,12 @@ enum NetworkCommands {
         store.removeNetworkFiles(name)
         try settings.subnet?.checkFreeForPrivateNetwork()
 
-        let network = try VmnetNetwork.create(settings: settings)
+        let (network, host) = try VmnetNetwork.create(settings: settings)
         let subnet = VmnetNetwork.subnet(of: network)
-        let info = PrivateNetworkInfo(name: name, subnet: subnet.description, dhcp: settings.dhcp == true,
-                                      pid: getpid(), created: Date())
+        let info = PrivateNetworkInfo(name: name, subnet: subnet.description, host: host,
+                                      dhcp: settings.dhcp == true, pid: getpid(), created: Date())
         try store.write(info: info, serialization: VmnetNetwork.serialize(network))
-        logEvent("network \"\(name)\" up: subnet \(subnet), Mac at \(subnet.hostAddress), "
+        logEvent("network \"\(name)\" up: subnet \(subnet), Mac at \(host), "
                  + "DHCP \(info.dhcp ? "on" : "off") (pid \(getpid()))")
 
         // The network lives as long as this process (`network` is never released).

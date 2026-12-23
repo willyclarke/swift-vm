@@ -66,6 +66,36 @@ enum DiskSyncMode: String, Codable, CaseIterable {
     }
 }
 
+/// One extra NIC of a VM, on a named private network (see docs/networks-spec.md).
+/// VMs that name the same network share a layer-2 segment. The NICs come after the
+/// NAT NIC, in the order of `VMConfig.networks`: `eth1`, `eth2`, ... in a Linux guest.
+struct PrivateNetworkAttachment: Codable, Equatable {
+    /// Network name: lowercase letters, digits and `-` (`NetworkStore.isValidName`).
+    var name: String
+    /// Fixed, locally administered unicast MAC (e.g. "02:50:00:00:22:01"), stable across
+    /// boots so guests can pin configuration to it.
+    var mac: String
+    /// Network settings, used only if this VM is the one that starts the network.
+    var subnet: String?
+    var dhcp: Bool?
+
+    init(name: String, mac: String = PrivateNetworkAttachment.randomMAC(), subnet: String? = nil, dhcp: Bool? = nil) {
+        self.name = name
+        self.mac = mac
+        self.subnet = subnet
+        self.dhcp = dhcp
+    }
+
+    var settings: PrivateNetworkSettings {
+        PrivateNetworkSettings(subnet: subnet.flatMap { try? IPv4Subnet(cidr: $0) }, dhcp: dhcp)
+    }
+
+    static func randomMAC() -> String { VZMACAddress.randomLocallyAdministered().string }
+
+    /// The name that a config from before private networks (`profinetEnabled`) migrates to.
+    static let profinetName = "profinet"
+}
+
 struct VMConfig: Codable {
     var cpuCount: Int
     var memoryGB: Int
@@ -77,18 +107,45 @@ struct VMConfig: Codable {
     var bridgedInterfaceID: String
     var diskSyncMode: DiskSyncMode
 
-    /// Opt-in second NIC (eth1) on a shared isolated layer-2 segment, backed by
-    /// `VZFileHandleNetworkDeviceAttachment` + the in-process `ProfinetSwitch` hub.
-    /// Used for raw-Ethernet guest↔guest traffic (e.g. PROFINET RT) that Apple NAT blocks.
-    var profinetEnabled: Bool
-    /// Fixed, locally-administered unicast MAC for eth1 (e.g. "02:50:00:00:22:01").
-    /// Must be distinct per VM and stable across boots so guests can pin static IPs.
-    var profinetMAC: String
+    /// Extra NICs on private networks, for guest-to-guest traffic including raw Ethernet
+    /// (e.g. PROFINET RT) that Apple NAT blocks.
+    var networks: [PrivateNetworkAttachment]
+
+    /// The app's "PROFINET L2 link" switch: an attachment to the network `profinet`.
+    /// Kept until the app has a private networks section (spec phase 3).
+    var profinetEnabled: Bool {
+        get { networks.contains { $0.name == PrivateNetworkAttachment.profinetName } }
+        set {
+            if !newValue {
+                networks.removeAll { $0.name == PrivateNetworkAttachment.profinetName }
+            } else if !profinetEnabled {
+                networks.append(PrivateNetworkAttachment(name: PrivateNetworkAttachment.profinetName, mac: ""))
+            }
+        }
+    }
+    /// MAC of the `profinet` attachment; "" (and not settable) while there is none.
+    var profinetMAC: String {
+        get { networks.first { $0.name == PrivateNetworkAttachment.profinetName }?.mac ?? "" }
+        set {
+            if let index = networks.firstIndex(where: { $0.name == PrivateNetworkAttachment.profinetName }) {
+                networks[index].mac = newValue
+            }
+        }
+    }
+
+    /// `profinetEnabled`/`profinetMAC` are read from old configs but no longer written.
+    private enum CodingKeys: String, CodingKey {
+        case cpuCount, memoryGB, sharedFolders, diskSizeGB, rosettaEnabled, bridgedInterfaceID,
+             diskSyncMode, networks
+    }
+    private enum LegacyKeys: String, CodingKey {
+        case profinetEnabled, profinetMAC
+    }
 
     init(cpuCount: Int, memoryGB: Int, diskSizeGB: Int = 64,
          rosettaEnabled: Bool = false, sharedFolders: [SharedFolder] = [],
          bridgedInterfaceID: String = "", diskSyncMode: DiskSyncMode = .automatic,
-         profinetEnabled: Bool = false, profinetMAC: String = "") {
+         networks: [PrivateNetworkAttachment] = []) {
         self.cpuCount = cpuCount
         self.memoryGB = memoryGB
         self.diskSizeGB = diskSizeGB
@@ -96,8 +153,7 @@ struct VMConfig: Codable {
         self.sharedFolders = sharedFolders
         self.bridgedInterfaceID = bridgedInterfaceID
         self.diskSyncMode = diskSyncMode
-        self.profinetEnabled = profinetEnabled
-        self.profinetMAC = profinetMAC
+        self.networks = networks
     }
 
     init(from decoder: Decoder) throws {
@@ -109,8 +165,16 @@ struct VMConfig: Codable {
         sharedFolders = (try? c.decode([SharedFolder].self, forKey: .sharedFolders)) ?? []
         bridgedInterfaceID = (try? c.decode(String.self, forKey: .bridgedInterfaceID)) ?? ""
         diskSyncMode = (try? c.decode(DiskSyncMode.self, forKey: .diskSyncMode)) ?? .automatic
-        profinetEnabled = (try? c.decode(Bool.self, forKey: .profinetEnabled)) ?? false
-        profinetMAC = (try? c.decode(String.self, forKey: .profinetMAC)) ?? ""
+        if let saved = try? c.decode([PrivateNetworkAttachment].self, forKey: .networks) {
+            networks = saved
+        } else {
+            // A config from before private networks: the PROFINET NIC becomes an
+            // attachment to the network "profinet", with its MAC kept.
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            let enabled = (try? legacy.decode(Bool.self, forKey: .profinetEnabled)) ?? false
+            let mac = (try? legacy.decode(String.self, forKey: .profinetMAC)) ?? ""
+            networks = enabled ? [PrivateNetworkAttachment(name: PrivateNetworkAttachment.profinetName, mac: mac)] : []
+        }
     }
 
     static let diskSizeOptions: [Int] = [4, 8, 16, 32, 64, 128, 256, 512]
@@ -230,7 +294,9 @@ struct VMBundle {
     /// Copies the disk image, EFI variable store and config, but gives the clone
     /// a fresh host identity: a brand-new machine identifier is written, and the
     /// MAC address files are intentionally *not* copied so `VMConfigurationBuilder`
-    /// generates new random MACs on first boot. Guest-internal identity
+    /// generates new random MACs on first boot. The MACs of private network NICs, which
+    /// live in the config, are replaced by new random ones for the same reason: the clone
+    /// and its source would otherwise clash on a shared network. Guest-internal identity
     /// (machine-id, SSH host keys, hostname) still lives inside `Disk.img` and
     /// must be regenerated inside the guest — see the "Cloning a VM" Howto topic.
     func clone(from source: VMBundle) throws {
@@ -242,6 +308,13 @@ struct VMBundle {
             try fm.copyItem(at: source.nvramURL, to: nvramURL)
             if fm.fileExists(atPath: source.configURL.path) {
                 try fm.copyItem(at: source.configURL, to: configURL)
+                if let data = try? Data(contentsOf: configURL),
+                   var config = try? JSONDecoder().decode(VMConfig.self, from: data), !config.networks.isEmpty {
+                    for index in config.networks.indices {
+                        config.networks[index].mac = PrivateNetworkAttachment.randomMAC()
+                    }
+                    try saveConfig(config)
+                }
             }
             let identifier = VZGenericMachineIdentifier()
             try identifier.dataRepresentation.write(to: machineIdentifierURL)

@@ -14,7 +14,10 @@ let usage = """
       create <source-dir> <bundle>          Clone a box directory or bundle into a new bundle
                                             with a fresh machine identity
       configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync automatic|fsync|none]
-                                            Change settings; unspecified ones are kept
+                [--network NAME[,mac=MAC][,subnet=CIDR][,dhcp]]... [--no-network NAME]...
+                [--no-networks]             Change settings; unspecified ones are kept.
+                                            --network adds a NIC on a private network (eth1,
+                                            eth2, ... in the guest) or updates the one on NAME
       destroy <bundle>                      Delete a stopped bundle
       run <bundle>                        Run the VM in the foreground until the guest stops
       start <bundle> [--timeout S]          Start the VM in the background (default timeout 30 s)

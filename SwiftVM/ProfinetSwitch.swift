@@ -1,7 +1,8 @@
 import Foundation
 import Virtualization
 
-/// In-process layer-2 hub for the opt-in PROFINET NIC (eth1).
+/// In-process layer-2 hub for private network NICs (eth1, ...), one hub per network name.
+/// Used by the app where vmnet networks are not attached (see `VMConfigurationBuilder`).
 ///
 /// Apple NAT (`VZNATNetworkDeviceAttachment`) isolates guests from one another, so raw
 /// Ethernet traffic such as PROFINET RT (EtherType 0x8892 / DCP) cannot cross between two
@@ -22,7 +23,19 @@ import Virtualization
 /// instances cannot share this hub; those would require a cross-process fabric
 /// (socket_vmnet or a standalone UNIX-datagram daemon).
 final class ProfinetSwitch {
-    static let shared = ProfinetSwitch()
+    private static var hubs: [String: ProfinetSwitch] = [:]
+    private static let hubsLock = NSLock()
+
+    /// The hub of private network `name`, created on first use. VMs in this process
+    /// that name the same network share a segment; different names are isolated.
+    static func named(_ name: String) -> ProfinetSwitch {
+        hubsLock.lock()
+        defer { hubsLock.unlock() }
+        if let hub = hubs[name] { return hub }
+        let hub = ProfinetSwitch()
+        hubs[name] = hub
+        return hub
+    }
 
     private final class Endpoint {
         let mac: String
