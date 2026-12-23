@@ -67,8 +67,12 @@ Check the links from `gw`:
 ```bash
 guest /tmp/gw.bundle "ping -c3 172.16.22.71"      # expect: replies (the other guest)
 guest /tmp/gw.bundle "ping -c3 172.16.22.254"     # expect: replies (the Mac)
-guest /tmp/gw.bundle "ping -c3 -W2 $(swiftvm ip /tmp/dev.bundle)"   # expect: no reply (NAT isolates guests)
+guest /tmp/gw.bundle "ping -c3 -W2 $(swiftvm ip /tmp/dev.bundle)"   # expect: 100% packet loss
 ```
+
+The last ping fails with "Destination Host Unreachable",
+reported from `gw`'s own address: NAT isolates guests,
+so `gw` gets no ARP answer for `dev`'s NAT address.
 
 Leave both VMs running for step 4.
 
