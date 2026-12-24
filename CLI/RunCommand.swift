@@ -82,7 +82,8 @@ final class VMRunner: NSObject, VZVirtualMachineDelegate {
         guard let executable = Bundle.main.executablePath else {
             throw CLIError.failure("cannot determine the path of the swiftvm executable")
         }
-        let client = PrivateNetworkClient(helper: URL(fileURLWithPath: executable)) { logEvent("warning: \($0)") }
+        let client = PrivateNetworkClient(helper: URL(fileURLWithPath: executable),
+                                          user: bundle.url.path) { logEvent("warning: \($0)") }
         networkClient = client
         return { attachment in
             let network = try client.network(named: attachment.name, settings: attachment.settings)

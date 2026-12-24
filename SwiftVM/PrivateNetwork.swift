@@ -79,9 +79,11 @@ struct IPv4Subnet: Equatable, CustomStringConvertible {
         for name in store?.names() ?? [] where store?.isUp(name) == true {
             guard let text = store?.info(name)?.subnet, let used = try? IPv4Subnet(cidr: text),
                   overlaps(used) else { continue }
+            let users = store?.members(name).map { "\($0.user) (pid \($0.pid))" } ?? []
             throw PrivateNetworkError("subnet \(self) overlaps \(used), the subnet of private network "
                                       + "\"\(name)\", which is up; join that network by its name, "
-                                      + "choose another subnet, or stop the VMs on \"\(name)\" first")
+                                      + "choose another subnet, or stop the VMs on \"\(name)\" first"
+                                      + (users.isEmpty ? "" : ": " + users.joined(separator: ", ")))
         }
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return }
@@ -140,6 +142,13 @@ struct PrivateNetworkInfo: Codable, Equatable {
     var created: Date
 }
 
+/// One process with a VM (or a diagnostic client) on a network.
+struct PrivateNetworkMember: Codable, Equatable {
+    var pid: pid_t
+    /// What is attached: the path of a bundle, or a description.
+    var user: String
+}
+
 // MARK: - File locks
 
 /// A `flock` on a file, released on `unlock()`, deinit or process exit.
@@ -161,9 +170,15 @@ final class FileLock {
     /// Take an exclusive lock without blocking; `nil` if another process holds a lock.
     /// More than one attempt covers the brief locks taken by `isHeld` probes.
     static func tryExclusive(_ url: URL, attempts: Int = 5) throws -> FileLock? {
-        let fd = try openLockFile(url)
+        var fd = try openLockFile(url)
         for attempt in 0..<attempts {
-            if flock(fd, LOCK_EX | LOCK_NB) == 0 { return FileLock(fd: fd) }
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+                if isCurrent(fd, at: url) { return FileLock(fd: fd) }
+                // The state directory was removed and made again meanwhile.
+                close(fd)
+                fd = try openLockFile(url)
+                continue
+            }
             let err = errno
             guard err == EWOULDBLOCK || err == EINTR else {
                 close(fd)
@@ -177,15 +192,42 @@ final class FileLock {
 
     /// Take a shared lock, waiting while another process holds an exclusive one.
     static func shared(_ url: URL) throws -> FileLock {
-        let fd = try openLockFile(url)
-        while flock(fd, LOCK_SH) != 0 {
-            let err = errno
-            guard err == EINTR else {
-                close(fd)
-                throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
+        while true {
+            let fd = try openLockFile(url)
+            while flock(fd, LOCK_SH) != 0 {
+                let err = errno
+                guard err == EINTR else {
+                    close(fd)
+                    throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
+                }
             }
+            if isCurrent(fd, at: url) { return FileLock(fd: fd) }
+            // The state directory was removed and made again while this waited.
+            close(fd)
+        }
+    }
+
+    /// Create a new file with `contents` and hold an exclusive lock on it. Readers
+    /// tell from the lock whether the process that wrote it is still there.
+    static func createExclusive(_ url: URL, contents: Data) throws -> FileLock {
+        let fd = open(url.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let written = contents.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0, written == contents.count else {
+            let err = errno
+            close(fd)
+            unlink(url.path)
+            throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
         }
         return FileLock(fd: fd)
+    }
+
+    /// False if the file at `url` is no longer the one `fd` has open: a lock on a
+    /// deleted file excludes nobody.
+    private static func isCurrent(_ fd: Int32, at url: URL) -> Bool {
+        var opened = stat(), onDisk = stat()
+        return fstat(fd, &opened) == 0 && stat(url.path, &onDisk) == 0
+            && opened.st_ino == onDisk.st_ino && opened.st_dev == onDisk.st_dev
     }
 
     enum Kind {
@@ -262,8 +304,53 @@ struct NetworkStore {
     /// Output of an automatically started owner.
     func ownerLogURL(_ name: String) -> URL { directory(name).appendingPathComponent("owner.log") }
 
+    /// One file per attached client, locked by that client for as long as it is attached.
+    func membersDirectory(_ name: String) -> URL { directory(name).appendingPathComponent("members") }
+
     func createDirectory(_ name: String) throws {
         try FileManager.default.createDirectory(at: directory(name), withIntermediateDirectories: true)
+    }
+
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: directory(name).path) }
+
+    /// Remove the state directory of a network that is down and has no users.
+    /// Both locks are held while it goes, and lock takers check that their file is
+    /// still in place, so a process arriving at the same moment is not left with a
+    /// lock on a deleted file. `ownerLock` is the caller's own, if it holds it.
+    func removeDirectoryIfUnused(_ name: String, ownerLock held: FileLock? = nil) {
+        guard let ownerLock = held ?? (try? FileLock.tryExclusive(ownerLockURL(name), attempts: 2)) else { return }
+        if let usersLock = try? FileLock.tryExclusive(usersLockURL(name), attempts: 2) {
+            try? FileManager.default.removeItem(at: directory(name))
+            usersLock.unlock()
+        }
+        if held == nil { ownerLock.unlock() }
+    }
+
+    /// Record this process as a member; the returned lock marks the record as live.
+    func addMember(_ name: String, user: String) throws -> (lock: FileLock, url: URL) {
+        try FileManager.default.createDirectory(at: membersDirectory(name), withIntermediateDirectories: true)
+        let url = membersDirectory(name)
+            .appendingPathComponent("\(getpid())-\(UUID().uuidString.prefix(8).lowercased()).json")
+        let data = try JSONEncoder().encode(PrivateNetworkMember(pid: getpid(), user: user))
+        return (try FileLock.createExclusive(url, contents: data), url)
+    }
+
+    /// The clients attached to the network now, by pid. Records left behind by
+    /// processes that died are removed on the way.
+    func members(_ name: String) -> [PrivateNetworkMember] {
+        let directory = membersDirectory(name)
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        var members: [PrivateNetworkMember] = []
+        for file in files.sorted() where file.hasSuffix(".json") {
+            let url = directory.appendingPathComponent(file)
+            let member = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(PrivateNetworkMember.self, from: $0) }
+            if FileLock.isHeld(url, kind: .exclusive) {
+                if let member { members.append(member) }
+            } else if let member, kill(member.pid, 0) != 0, errno == ESRCH {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        return members.sorted { ($0.pid, $0.user) < ($1.pid, $1.user) }
     }
 
     /// True while an owner process serves the network.
@@ -430,24 +517,33 @@ final class PrivateNetworkClient {
         let usersLock: FileLock
         let network: vmnet_network_ref
         let info: PrivateNetworkInfo
+        /// This client's record in the network's `members` directory, if it could be written.
+        var member: (lock: FileLock, url: URL)?
     }
 
     private let store: NetworkStore
     private let helper: URL
+    private let user: String
     private let warn: (String) -> Void
     private var attachments: [String: Attachment] = [:]
 
     /// - Parameters:
     ///   - helper: the `swiftvm` executable, used to start owners.
+    ///   - user: what this client attaches, shown by `swiftvm network members`:
+    ///     the path of the VM's bundle, or a description.
     ///   - warn: receives non-fatal messages (e.g. settings that differ from a running network).
-    init(helper: URL, store: NetworkStore = NetworkStore(), warn: @escaping (String) -> Void) {
+    init(helper: URL, user: String, store: NetworkStore = NetworkStore(), warn: @escaping (String) -> Void) {
         self.helper = helper
+        self.user = user
         self.store = store
         self.warn = warn
     }
 
     deinit {
-        for attachment in attachments.values { VmnetNetwork.release(attachment.network) }
+        for attachment in attachments.values {
+            VmnetNetwork.release(attachment.network)
+            forget(attachment.member)
+        }
     }
 
     /// What the owner reported about an attached network.
@@ -462,12 +558,39 @@ final class PrivateNetworkClient {
             return attachment.network
         }
         try NetworkStore.validate(name: name)
-        try store.createDirectory(name)
+        let isNew = !store.exists(name)
 
         // Taken first, so an owner that is about to exit for lack of users either sees
         // this one and stays, or is gone by the time the lock is granted.
-        let usersLock = try FileLock.shared(store.usersLockURL(name))
+        let usersLock = try takeUsersLock(name)
+        var spawned = false
+        do {
+            return try bringUp(name: name, settings: settings, usersLock: usersLock, spawned: &spawned)
+        } catch {
+            usersLock.unlock()
+            // Leave nothing behind for a network that never existed (a mistyped
+            // subnet, say). Once an owner was started, its log is worth keeping.
+            if isNew && !spawned { store.removeDirectoryIfUnused(name) }
+            throw error
+        }
+    }
 
+    /// The state directory can be removed between creating it and locking the file
+    /// in it (`removeDirectoryIfUnused` in another process); then start over.
+    private func takeUsersLock(_ name: String) throws -> FileLock {
+        var attempt = 0
+        while true {
+            try store.createDirectory(name)
+            do {
+                return try FileLock.shared(store.usersLockURL(name))
+            } catch let error as POSIXError where error.code == .ENOENT && attempt < 5 {
+                attempt += 1
+            }
+        }
+    }
+
+    private func bringUp(name: String, settings: PrivateNetworkSettings, usersLock: FileLock,
+                         spawned: inout Bool) throws -> vmnet_network_ref {
         let deadline = Date().addingTimeInterval(PrivateNetworkClient.attachTimeout)
         var lastSpawn = Date.distantPast
         while true {
@@ -477,10 +600,13 @@ final class PrivateNetworkClient {
                     // The owner checks this too, but its message would only reach its log.
                     try settings.subnet?.checkFreeForPrivateNetwork(store: store)
                     try spawnOwner(name: name, settings: settings)
+                    spawned = true
                     lastSpawn = Date()
                 }
-            } else if let attachment = try attach(name: name, usersLock: usersLock) {
+            } else if var attachment = try attach(name: name, usersLock: usersLock) {
                 warnAboutDifferences(name: name, wanted: settings, actual: attachment.info)
+                // Only for `swiftvm network members`: never a reason not to attach.
+                attachment.member = try? store.addMember(name, user: user)
                 attachments[name] = attachment
                 return attachment.network
             }
@@ -496,7 +622,14 @@ final class PrivateNetworkClient {
     func release(_ name: String) {
         guard let attachment = attachments.removeValue(forKey: name) else { return }
         VmnetNetwork.release(attachment.network)
+        forget(attachment.member)
         attachment.usersLock.unlock()
+    }
+
+    private func forget(_ member: (lock: FileLock, url: URL)?) {
+        guard let member else { return }
+        try? FileManager.default.removeItem(at: member.url)
+        member.lock.unlock()
     }
 
     /// One attempt to read the files of a running owner; `nil` if they are not ready.
@@ -509,7 +642,7 @@ final class PrivateNetworkClient {
               kill(info.pid, 0) == 0 || errno == EPERM,
               let data = try? Data(contentsOf: store.serializationURL(name)),
               store.isUp(name), store.info(name) == info else { return nil }
-        return Attachment(usersLock: usersLock, network: try VmnetNetwork.deserialize(data), info: info)
+        return Attachment(usersLock: usersLock, network: try VmnetNetwork.deserialize(data), info: info, member: nil)
     }
 
     private func spawnOwner(name: String, settings: PrivateNetworkSettings) throws {

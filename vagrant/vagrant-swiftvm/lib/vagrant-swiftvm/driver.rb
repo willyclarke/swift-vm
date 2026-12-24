@@ -28,8 +28,21 @@ module VagrantPlugins
         @logger = Log4r::Logger.new("vagrant::swiftvm::driver")
       end
 
+      # The oldest swiftvm this plugin works with: the release that has every
+      # option the plugin passes (`configure --disk-gb` came last).
+      MIN_CLI_VERSION = "0.3.0"
+
+      # The CLI's version string, e.g. "0.3.0 (6a94a6d)".
       def version
-        execute("version").stdout.strip
+        @version ||= execute("version").stdout.strip
+      end
+
+      # Raise unless the CLI is new enough, so an old one is reported as such
+      # and not through a usage error of whichever option it lacks.
+      def check_version!
+        number = version[/\A\d+(\.\d+)*/]
+        return if number && Gem::Version.new(number) >= Gem::Version.new(MIN_CLI_VERSION)
+        raise Errors::CLITooOld, cli: @cli, version: version, required: MIN_CLI_VERSION
       end
 
       # Clone a box directory into a new bundle with a fresh machine identity.

@@ -31,6 +31,10 @@ vagrant box add --name void-arm64 build/void-arm64.box
 If `swiftvm` is not on your PATH, set `v.cli` in the Vagrantfile instead (see
 below).
 
+The plugin and `swiftvm` come from the same repository; update them together.
+`vagrant up` stops with a message if `swiftvm` is older than the plugin needs
+(run `make install-cli` again).
+
 ## A Vagrantfile for Void Linux
 
 ```ruby

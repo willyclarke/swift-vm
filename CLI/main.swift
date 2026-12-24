@@ -3,7 +3,7 @@ import Foundation
 // swiftvm: manage SwiftVM bundles without the GUI. See docs/vagrant-provider-spec.md.
 
 enum CLIVersion {
-    static let number = "0.1.0"
+    static let number = "0.3.0"
     static var string: String { "\(number) (\(BuildInfo.gitHash))" }
 }
 
@@ -37,6 +37,8 @@ let usage = """
       network list                          List networks that are up: name, subnet,
                                             used or idle, owner pid (tab-separated)
       network status <name>                 Print up or down
+      network members <name>                List who is on a network: pid, then the bundle
+                                            path (tab-separated)
       network stop <name>                   Stop a network; VMs on it lose the link
       network attach <name> [--subnet CIDR] [--dhcp] [--hold S]
                                             Diagnostic: join a network without a VM

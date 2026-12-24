@@ -19,6 +19,7 @@ enum NetworkCommands {
         case "attach": try attach(args)
         case "list": try list(args)
         case "status": try status(args)
+        case "members": try members(args)
         case "stop": try stop(args)
         default: throw CLIError.usage("unknown network subcommand \"\(subcommand)\"")
         }
@@ -33,19 +34,28 @@ enum NetworkCommands {
         guard #available(macOS 26.0, *) else { throw needsMacOS26 }
 
         let store = NetworkStore()
+        let isNew = !store.exists(name)
         try store.createDirectory(name)
         guard let ownerLock = try FileLock.tryExclusive(store.ownerLockURL(name)) else {
             throw CLIError.wrongState("network \"\(name)\" is already served by another process")
         }
         // Leftovers of an owner that was killed: clients must never attach to them.
         store.removeNetworkFiles(name)
-        try settings.subnet?.checkFreeForPrivateNetwork(store: store)
 
-        let (network, host) = try VmnetNetwork.create(settings: settings)
-        let subnet = VmnetNetwork.subnet(of: network)
-        let info = PrivateNetworkInfo(name: name, subnet: subnet.description, host: host,
+        let network: vmnet_network_ref, host: String, info: PrivateNetworkInfo, subnet: IPv4Subnet
+        do {
+            try settings.subnet?.checkFreeForPrivateNetwork(store: store)
+            (network, host) = try VmnetNetwork.create(settings: settings)
+            subnet = VmnetNetwork.subnet(of: network)
+            info = PrivateNetworkInfo(name: name, subnet: subnet.description, host: host,
                                       dhcp: settings.dhcp == true, pid: getpid(), created: Date())
-        try store.write(info: info, serialization: VmnetNetwork.serialize(network))
+            try store.write(info: info, serialization: VmnetNetwork.serialize(network))
+        } catch {
+            // Started by hand for a network that never existed: leave nothing behind.
+            // (A client that starts the owner makes the directory first, for the log.)
+            if isNew { store.removeDirectoryIfUnused(name, ownerLock: ownerLock) }
+            throw error
+        }
         logEvent("network \"\(name)\" up: subnet \(subnet), Mac at \(host), "
                  + "DHCP \(info.dhcp ? "on" : "off") (pid \(getpid()))")
 
@@ -106,7 +116,8 @@ enum NetworkCommands {
             throw CLIError.failure("cannot determine the path of the swiftvm executable")
         }
 
-        let client = PrivateNetworkClient(helper: URL(fileURLWithPath: executable)) { logError("warning: \($0)") }
+        let client = PrivateNetworkClient(helper: URL(fileURLWithPath: executable),
+                                          user: "swiftvm network attach") { logError("warning: \($0)") }
         let network = try client.network(named: name, settings: settings)
         print(VmnetNetwork.subnet(of: network))
         fflush(stdout)
@@ -135,6 +146,14 @@ enum NetworkCommands {
     private static func status(_ args: [String]) throws {
         let name = try networkName(try parseArgs(args))
         print(NetworkStore().isUp(name) ? "up" : "down")
+    }
+
+    /// Who is on the network: one line per attached process, pid and bundle path.
+    private static func members(_ args: [String]) throws {
+        let name = try networkName(try parseArgs(args))
+        for member in NetworkStore().members(name) {
+            print("\(member.pid)\t\(member.user)")
+        }
     }
 
     private static func stop(_ args: [String]) throws {

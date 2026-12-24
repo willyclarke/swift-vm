@@ -94,8 +94,8 @@ subnet chosen by vmnet (a free /24 under 192.168/16).
 the Mac takes the **last** usable address (`172.16.22.254`),
 so low addresses such as `.1` stay free for a gateway or controller VM.
 (vmnet gives the Mac exactly the address passed to
-`vmnet_network_configuration_set_ipv4_subnet`,
-so the owner passes that one, not the network address.)
+`vmnet_network_configuration_set_ipv4_subnet`, so the owner passes that one,
+not the network address.)
 On a subnet that vmnet chose, the Mac is at the first address (`.1`):
 that is vmnet's own choice.
 `network.json` records the Mac's address as `host`.
@@ -116,6 +116,7 @@ Isolation from the Mac (vmnet's isolation key) is a possible later option.
 | `network.bin` | The 120-byte serialization, written by the owner after `vmnet_network_create` succeeds. |
 | `network.json` | Name, subnet, the Mac's address (`host`), DHCP, owner pid, creation time. Written with `network.bin`; read by `swiftvm network list` and the app. |
 | `owner.log` | Output of an automatically started owner. |
+| `members/<pid>-<id>.json` | One per attached client: its pid and what it attaches (the bundle path). The client holds `flock(LOCK_EX)` on it and deletes it when it detaches; a file without a lock whose pid is gone is a leftover and is removed by the next reader. |
 
 Locks are used exactly as for bundles (`swiftvm.lock`):
 they cannot go stale, and the kernel releases them when a process dies.
@@ -165,6 +166,7 @@ The owner:
 | `swiftvm network serve <name> [--subnet CIDR] [--dhcp]` | Owner process (above). |
 | `swiftvm network list` | Networks with an owner, one per line, tab-separated: name, subnet, `used` or `idle`, owner pid. (`flock` cannot count holders, so there is no user count.) |
 | `swiftvm network status <name>` | `up` or `down`. |
+| `swiftvm network members <name>` | Attached processes, one per line, tab-separated: pid, then the bundle path (`swiftvm network attach` for a diagnostic client). |
 | `swiftvm network stop <name>` | Stop the owner (VMs on it lose the link). |
 | `swiftvm network attach <name> [--subnet CIDR] [--dhcp] [--hold S]` | Diagnostic: join as a client without a VM, print the subnet, and count as a user for `S` seconds (default: until a signal). |
 
@@ -280,11 +282,11 @@ m.vm.network "private_network", type: "dhcp"
   calls the guest's `configure_networks` capability,
   or fails with an error naming the guest if it has none.
   `auto_config: false` on a network skips it.
-- The plugin adds Void Linux as a guest (a child of Vagrant's Linux guest)
-  with that capability: it finds each NIC by MAC,
-  writes a block to `/etc/dhcpcd.conf`
-  (`interface eth1` / `static ip_address=172.16.22.1/24` / `nogateway`),
-  has dhcpcd apply it, and removes other IPv4 addresses from the NIC.
+- The plugin adds Void Linux as a guest (a child of Vagrant's Linux guest) with
+  that capability: it finds each NIC by MAC,
+  writes a block to `/etc/dhcpcd.conf` (`interface eth1` /
+  `static ip_address=172.16.22.1/24` / `nogateway`), has dhcpcd apply it,
+  and removes other IPv4 addresses from the NIC.
   This also settles open question 7: no link-local address remains.
 - `forwarded_port` and `public_network` stay unsupported (warning).
 
@@ -305,8 +307,7 @@ Its file-handle attachment code stays as is.
 2. **VMs on networks (CLI).**
    `networks` in `VMConfig` with migration,
    builder support, `swiftvm configure --network`.
-   Until phase 3 the app always uses the in-process hub
-   (one per network name).
+   Until phase 3 the app always uses the in-process hub (one per network name).
    *Done when:* two `swiftvm` VMs on network `bench` ping each other over `eth1`
    and exchange EtherType 0x8892 frames,
    and the network disappears after both stop.
@@ -345,15 +346,17 @@ Its file-handle attachment code stays as is.
 
 ## 11. Open questions
 
-1. **Owner entitlement.** *Answered in phase 1.*
+1. **Owner entitlement.**
+   *Answered in phase 1.*
    `swiftvm network serve` needs `com.apple.security.virtualization`:
    without it `vmnet_network_create` fails with status 1002.
    A client without the entitlement can still deserialize a network.
-2. **Subnet collisions.** *Partly answered in phase 1.*
+2. **Subnet collisions.**
+   *Partly answered in phase 1.*
    A subnet that another private network has is refused (status 1001),
    and `serve` reports it.
-   vmnet itself accepts the NAT subnet (192.168.64.0/24) while no NAT VM
-   runs, so `serve` and the client refuse it themselves (exit 1):
+   vmnet itself accepts the NAT subnet (192.168.64.0/24) while no NAT VM runs,
+   so `serve` and the client refuse it themselves (exit 1):
    any `--subnet` that overlaps 192.168.64.0/24 or a subnet the Mac has an
    address on (a non-default NAT subnet while a NAT VM runs, the LAN,
    other private networks in use).
@@ -366,12 +369,14 @@ Its file-handle attachment code stays as is.
 5. **Isolated mode.**
    Whether to offer networks without the Mac (vmnet's isolation key) for test
    benches that must not see host traffic.
-6. **The Mac's address and `.1`.** *Found in phase 2; decided.*
+6. **The Mac's address and `.1`.**
+   *Found in phase 2; decided.*
    With `--subnet` the Mac is at the last usable address (4.1),
    so guests can use `.1` as in the examples of sections 1 and 7.
    Still open: a subnet that vmnet chose has the Mac at `.1`,
    and with `--dhcp` it is not tested which addresses vmnet hands out.
-7. **Link-local addresses.** *Found in phase 2.*
+7. **Link-local addresses.**
+   *Found in phase 2.*
    With DHCP off, `dhcpcd` in a Void guest gives `eth1` a 169.254.x.x address
    next to the static one.
    Phase 4's guest configuration should turn that off for the interface.

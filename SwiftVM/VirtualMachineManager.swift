@@ -292,7 +292,7 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
         guard FileManager.default.isExecutableFile(atPath: helper.path) else {
             throw MissingHelperError(path: helper.path)
         }
-        let client = PrivateNetworkClient(helper: helper) { print("Private network: \($0)") }
+        let client = PrivateNetworkClient(helper: helper, user: bundle.url.path) { print("Private network: \($0)") }
         networkClient = client
         return { attachment in
             VZVmnetNetworkDeviceAttachment(network: try client.network(named: attachment.name,

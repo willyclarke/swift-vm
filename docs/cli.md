@@ -33,6 +33,7 @@ Bundles are always given as paths, absolute or relative.
 | `swiftvm destroy <bundle>` | Delete a stopped bundle. |
 | `swiftvm network list` | List private networks that are up: name, subnet, `used` or `idle`, owner pid (tab-separated). |
 | `swiftvm network status <name>` | Print `up` or `down`. |
+| `swiftvm network members <name>` | List who is on a network, one line per process: pid, then the bundle path (tab-separated). |
 | `swiftvm network stop <name>` | Stop a private network; VMs on it lose the link. |
 | `swiftvm version` | Print the version. |
 

@@ -13,6 +13,10 @@ module VagrantPlugins
         error_key(:cli_not_found)
       end
 
+      class CLITooOld < SwiftVMError
+        error_key(:cli_too_old)
+      end
+
       class CommandFailed < SwiftVMError
         error_key(:command_failed)
       end

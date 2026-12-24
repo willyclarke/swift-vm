@@ -47,6 +47,11 @@ en:
         The swiftvm command-line tool was not found (cli = "%{cli}"). Build and
         install it from the SwiftVM repository with `make install-cli`, or point
         `v.cli` at it in the Vagrantfile.
+      cli_too_old: |-
+        The swiftvm command-line tool at %{cli} is version %{version}, but this
+        plugin needs %{required} or later. Install the current one from the
+        SwiftVM repository with `make install-cli`, or point `v.cli` at it in
+        the Vagrantfile.
       command_failed: |-
         `swiftvm %{command}` failed with exit code %{code}:
 

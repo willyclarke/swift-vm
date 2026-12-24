@@ -4,9 +4,10 @@ This procedure checks each part of [private networks](networks.md) in order,
 from the automated scripts to the app and Vagrant.
 Run every command from the repository root.
 
-It needs macOS 26 or later, Vagrant, the `void-arm64` box (see
-[vagrant.md](vagrant.md#building-a-box)) and no VPN in the way of NAT (see
-"Troubleshooting: Guest Has No Network" in [`CLAUDE.md`](../CLAUDE.md)).
+It needs macOS 26 or later, Vagrant,
+the `void-arm64` box (see [vagrant.md](vagrant.md#building-a-box)) and no VPN in
+the way of NAT (see "Troubleshooting: Guest Has No Network" in
+[`CLAUDE.md`](../CLAUDE.md)).
 
 ## 1. Build and install
 
@@ -15,7 +16,7 @@ make cli
 make install-cli PREFIX="$HOME/.local"
 make plugin
 swiftvm network list        # expect: no output, exit 0 (not a usage error)
-vagrant plugin list         # expect: vagrant-swiftvm (0.3.0, global)
+vagrant plugin list         # expect: vagrant-swiftvm (0.3.1, global)
 ```
 
 ## 2. Automated tests
@@ -90,10 +91,9 @@ swiftvm configure /tmp/gw.bundle --network Bad_Name                   # invalid 
 2. Open a third VM.
    In Hardware Config click **+** next to **Private networks** and name the
    network `bench`.
-3. Start the VM and, in the guest,
-   give `eth1` the address `172.16.22.2/24` as in step 3.
-4. Ping `172.16.22.1` from the app VM,
-   and `172.16.22.2` from `gw`.
+3. Start the VM and, in the guest, give `eth1` the address `172.16.22.2/24` as
+   in step 3.
+4. Ping `172.16.22.1` from the app VM, and `172.16.22.2` from `gw`.
    Both must work.
 5. Quit the app.
    `guest /tmp/gw.bundle "ping -c3 172.16.22.254"` must still work,
@@ -169,7 +169,7 @@ These have not been tested yet:
 - **Two Vagrant projects on one network.**
   Set `swiftvm__network: "shared"` in both and ping across.
 - **`dhcp` with an explicit subnet.**
-  Use `--network x,subnet=10.9.8.0/24,dhcp` and check which addresses the
-  guests get.
+  Use `--network x,subnet=10.9.8.0/24,dhcp` and check which addresses the guests
+  get.
 - **Guests other than Void Linux.**
   Use `private_network` with `auto_config: false`.

@@ -106,6 +106,7 @@ Do not set a default gateway on a private network NIC.
 | --- | --- |
 | `swiftvm network list` | List networks that are up: name, subnet, `used` or `idle`, owner pid (tab-separated). |
 | `swiftvm network status <name>` | Print `up` or `down`. |
+| `swiftvm network members <name>` | List who is on a network, one line per process: pid, then the bundle path (tab-separated). |
 | `swiftvm network stop <name>` | Stop a network now. VMs on it lose the link. |
 
 The state of each network is in
@@ -143,9 +144,12 @@ The Mac is not on the network.
   changes apply at the next start.
   For a VM started with `swiftvm start`, read `swiftvm.log` in the bundle.
 - **The VM does not start: the subnet is refused.**
-  The subnet overlaps the NAT subnet or one of the Mac's own networks;
-  the message names the interface.
-  Choose another subnet.
+  The subnet overlaps the NAT subnet,
+  one of the Mac's own networks (the message names the interface) or another
+  private network that is up.
+  In the last case the message names that network and the VMs on it;
+  `swiftvm network members <name>` lists them too.
+  Choose another subnet, join that network by its name, or stop those VMs.
 - **Guests cannot ping each other.**
   Check that both name the same network (`swiftvm network list` shows it as
   `used`), that the addresses are in the same subnet,

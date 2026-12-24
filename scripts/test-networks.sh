@@ -95,13 +95,31 @@ check "down after stop" down "$(status)"
 wait $a
 
 # Network settings: the owner's win, and a client that wants others is told.
-"$SWIFTVM" network attach "$NET" --subnet 172.31.251.0/24 --hold 3 > "$SWIFTVM_NETWORKS_DIR/a.out" &
+"$SWIFTVM" network attach "$NET" --subnet 172.31.251.0/24 --hold 6 > "$SWIFTVM_NETWORKS_DIR/a.out" &
 a=$!
 sleep 2
 check "owner uses the first client's subnet" 172.31.251.0/24 "$(cat "$SWIFTVM_NETWORKS_DIR/a.out")"
 "$SWIFTVM" network attach "$NET" --subnet 172.31.252.0/24 --hold 0 2>&1 >/dev/null | grep -q 'ignoring subnet 172.31.252.0/24'
 check "different subnet gives a warning" 0 $?
+
+# Members, and a clash with a network that is up.
+check "members lists the client" "$a	swiftvm network attach" "$("$SWIFTVM" network members "$NET")"
+"$SWIFTVM" network attach "$NET-b" --subnet 172.31.251.0/25 --hold 0 2> "$SWIFTVM_NETWORKS_DIR/err"
+check "subnet of a network that is up is refused" 1 $?
+grep -q "private network \"$NET\".*swiftvm network attach (pid $a)" "$SWIFTVM_NETWORKS_DIR/err"
+check "the message names the network and its member" 0 $?
+[ ! -e "$DIR-b" ]
+check "a failed attach leaves no state directory" 0 $?
+"$SWIFTVM" network serve "$NET-c" --subnet 172.31.251.0/25 2>/dev/null
+[ ! -e "$DIR-c" ]
+check "a failed serve leaves no state directory" 0 $?
+"$SWIFTVM" network attach "$NET" --hold 30 > /dev/null &
+k=$!
+sleep 1
+kill -9 $k; wait $k 2>/dev/null
+check "a killed client is no member" "$a	swiftvm network attach" "$("$SWIFTVM" network members "$NET")"
 wait $a
+check "no members after the clients left" "" "$("$SWIFTVM" network members "$NET")"
 "$SWIFTVM" network stop "$NET" 2>/dev/null
 
 "$SWIFTVM" network serve "Bad_Name" 2>/dev/null

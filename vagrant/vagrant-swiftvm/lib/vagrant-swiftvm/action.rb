@@ -11,6 +11,7 @@ module VagrantPlugins
       def self.action_up
         Vagrant::Action::Builder.new.tap do |b|
           b.use ConfigValidate
+          b.use CheckCLI
           b.use HandleBox
           b.use Call, IsState, :not_created do |env, b1|
             b1.use Create if env[:result]
@@ -30,6 +31,7 @@ module VagrantPlugins
               next
             end
 
+            b1.use CheckCLI
             # Provision and SyncedFolders wrap the rest: they act after boot.
             b1.use Provision
             b1.use SyncedFolderCleanup
@@ -136,6 +138,7 @@ module VagrantPlugins
       end
 
       action_root = Pathname.new(File.expand_path("../action", __FILE__))
+      autoload :CheckCLI, action_root.join("check_cli")
       autoload :Configure, action_root.join("configure")
       autoload :GrowGuestDisk, action_root.join("grow_guest_disk")
       autoload :ConfigureGuestNetworks, action_root.join("configure_guest_networks")
