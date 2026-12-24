@@ -9,9 +9,10 @@ and a [Vagrant](https://developer.hashicorp.com/vagrant) provider built on it.
 
 ## Requirements
 
-- macOS 14 (Sonoma) or later
+- macOS 14 (Sonoma) or later; private networks between VMs need macOS 26
 - Apple silicon or Intel Mac
-- Xcode 15 or later (the full app, not only the Command Line Tools)
+- Xcode 26 or later (the full app, not only the Command Line Tools):
+  the code uses the macOS 26 SDK
 - Apple Developer account (for the `com.apple.security.virtualization`
   entitlement)
 
@@ -48,7 +49,7 @@ follow these steps:
 
    ```bash
    xcode-select -p     # /Applications/Xcode.app/Contents/Developer
-   xcodebuild -version # Xcode 16.x …
+   xcodebuild -version # Xcode 26.x …
    ```
 
 > **Note:** `xcode-select --install` installs only the Command Line Tools (no
@@ -120,6 +121,22 @@ vagrant up --provider swiftvm
 ```
 
 See [docs/cli.md](docs/cli.md) and [docs/vagrant.md](docs/vagrant.md).
+
+## Private networks
+
+VMs on Apple's NAT network cannot reach each other.
+On macOS 26 and later, VMs that name the same private network get an extra NIC
+on a shared Ethernet segment, whether they run in the app,
+under `swiftvm` or as Vagrant machines:
+
+```bash
+swiftvm configure gw.bundle  --network bench
+swiftvm configure dev.bundle --network bench
+```
+
+In the app, add the network under **Private networks** in Hardware Config;
+in a Vagrantfile, use `private_network`.
+See [docs/networks.md](docs/networks.md).
 
 ## Documentation
 
