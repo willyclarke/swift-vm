@@ -15,7 +15,7 @@ make cli
 make install-cli PREFIX="$HOME/.local"
 make plugin
 swiftvm network list        # expect: no output, exit 0 (not a usage error)
-vagrant plugin list         # expect: vagrant-swiftvm (0.2.0, global)
+vagrant plugin list         # expect: vagrant-swiftvm (0.3.0, global)
 ```
 
 ## 2. Automated tests

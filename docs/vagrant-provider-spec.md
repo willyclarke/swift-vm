@@ -326,6 +326,7 @@ then `vagrant plugin install ./vagrant-swiftvm-0.1.0.gem`.
 config.vm.provider "swiftvm" do |v|
   v.cpus      = 4            # default: keep the box's Config.json
   v.memory_gb = 8            # whole GB, because VMConfig.memoryGB is an Int
+  v.disk_gb   = 32           # grow only; also grows the guest's root file system (added in 0.3.0)
   v.disk_sync = "fsync"      # automatic | fsync | none
   v.cli       = "swiftvm"    # path to the CLI; default looks in PATH
 end

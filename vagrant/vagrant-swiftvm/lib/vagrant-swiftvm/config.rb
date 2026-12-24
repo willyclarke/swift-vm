@@ -8,6 +8,9 @@ module VagrantPlugins
       attr_accessor :cpus
       # Memory in whole GB (SwiftVM's VMConfig.memoryGB is an Int). nil keeps the box's value.
       attr_accessor :memory_gb
+      # Disk size in whole GB. The disk only grows: a value below the current size
+      # is an error at `vagrant up`. nil keeps the box's size.
+      attr_accessor :disk_gb
       # Disk image sync mode: "automatic", "fsync" or "none". nil keeps the box's value.
       attr_accessor :disk_sync
       # The swiftvm CLI: a command name looked up in PATH, or a path.
@@ -18,6 +21,7 @@ module VagrantPlugins
       def initialize
         @cpus       = UNSET_VALUE
         @memory_gb  = UNSET_VALUE
+        @disk_gb    = UNSET_VALUE
         @disk_sync  = UNSET_VALUE
         @cli        = UNSET_VALUE
         @ip_timeout = UNSET_VALUE
@@ -26,6 +30,7 @@ module VagrantPlugins
       def finalize!
         @cpus       = nil if @cpus == UNSET_VALUE
         @memory_gb  = nil if @memory_gb == UNSET_VALUE
+        @disk_gb    = nil if @disk_gb == UNSET_VALUE
         @disk_sync  = nil if @disk_sync == UNSET_VALUE
         @disk_sync  = @disk_sync.to_s if @disk_sync
         @cli        = "swiftvm" if @cli == UNSET_VALUE
@@ -37,6 +42,7 @@ module VagrantPlugins
 
         errors << "cpus must be a positive whole number" if @cpus && !positive_integer?(@cpus)
         errors << "memory_gb must be a positive whole number of GB" if @memory_gb && !positive_integer?(@memory_gb)
+        errors << "disk_gb must be a positive whole number of GB" if @disk_gb && !positive_integer?(@disk_gb)
         if @disk_sync && !DISK_SYNC_MODES.include?(@disk_sync)
           errors << "disk_sync must be one of #{DISK_SYNC_MODES.join(', ')}"
         end

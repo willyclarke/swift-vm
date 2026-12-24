@@ -37,11 +37,13 @@ module VagrantPlugins
         execute("create", source_dir, bundle)
       end
 
-      # Change CPU, memory and disk sync; nil values keep what the bundle has.
-      def configure(bundle, cpus: nil, memory_gb: nil, disk_sync: nil)
+      # Change CPU, memory, disk size and disk sync; nil values keep what the
+      # bundle has. The disk only grows; swiftvm refuses to shrink it.
+      def configure(bundle, cpus: nil, memory_gb: nil, disk_gb: nil, disk_sync: nil)
         args = []
         args += ["--cpus", cpus] if cpus
         args += ["--memory-gb", memory_gb] if memory_gb
+        args += ["--disk-gb", disk_gb] if disk_gb
         args += ["--disk-sync", disk_sync] if disk_sync
         return if args.empty?
         execute("configure", bundle, *args)

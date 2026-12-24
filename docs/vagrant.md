@@ -46,6 +46,7 @@ Vagrant.configure("2") do |config|
   config.vm.provider "swiftvm" do |v|
     v.cpus      = 4        # default: the box's Config.json
     v.memory_gb = 8        # whole GB; default: the box's Config.json
+    # v.disk_gb = 32       # grow the disk; default: the box's size (see "Disk size")
     v.disk_sync = "fsync"  # automatic | fsync | none
     # v.cli     = "/path/to/swiftvm"   # if swiftvm is not on PATH
     # v.ip_timeout = 120               # seconds to wait for a DHCP lease
@@ -57,7 +58,7 @@ end
 vagrant up --provider swiftvm
 vagrant ssh
 vagrant halt            # shuts down over SSH; `halt -f` powers off
-vagrant reload          # applies changed cpus/memory_gb/disk_sync and networks
+vagrant reload          # applies changed cpus/memory_gb/disk_gb/disk_sync and networks
 vagrant destroy -f
 ```
 
@@ -66,6 +67,32 @@ cloned copy-on-write from the box, so `vagrant up` takes seconds and a machine
 only uses disk space for what it changes.
 Supported commands: `up`, `halt`, `reload`, `destroy`, `provision`,
 `ssh`, `ssh-config`, `status`.
+
+## Disk size
+
+A machine's disk has the size of the box's disk (16 GB for a box built as
+described below) and is sparse: on the Mac it only takes the space the guest has
+written, at most the disk's size.
+Space the guest frees is not given back to the Mac until the guest runs
+`sudo fstrim -av`.
+
+To give a machine a larger disk, set `v.disk_gb`.
+At `vagrant up` or `vagrant reload` the plugin grows the disk image and then the
+root partition and file system in the guest (Linux guests with the root file
+system on the disk's last partition; ext4, XFS or Btrfs).
+A larger disk costs no space on the Mac until the guest uses it.
+
+The disk only grows.
+A `disk_gb` below the current size stops `vagrant up` with an error;
+to get a smaller disk, destroy the machine and create it again.
+
+On Void Linux, updates leave old packages and kernels behind.
+To free the space in the guest:
+
+```bash
+sudo xbps-remove -O      # outdated packages in the cache
+sudo vkpurge rm all      # kernels left by updates
+```
 
 ## More than one machine
 

@@ -2,6 +2,15 @@ en:
   vagrant_swiftvm:
     creating: "Creating the VM from box '%{box}' (copy-on-write clone)..."
     configuring: "Configuring the VM..."
+    root_filesystem: "Root file system in the guest: %{size}"
+    grow_unsupported: |-
+      `disk_gb` is set, but Vagrant cannot grow the file system in this guest
+      (%{guest}). The disk has its new size; grow the partition and the file
+      system in the guest yourself.
+    grow_failed: |-
+      The disk has its new size, but the file system in the guest could not be
+      grown to use it:
+      %{message}
     preparing_networks: "Preparing private networks..."
     configuring_guest_networks: "Configuring the private network interfaces in the guest..."
     network_unsupported: |-

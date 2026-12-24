@@ -39,6 +39,7 @@ module VagrantPlugins
             b1.use Start
             b1.use WaitForIP
             b1.use WaitForCommunicator, [:running]
+            b1.use GrowGuestDisk
             b1.use ConfigureGuestNetworks
             b1.use SetHostname
           end
@@ -136,6 +137,7 @@ module VagrantPlugins
 
       action_root = Pathname.new(File.expand_path("../action", __FILE__))
       autoload :Configure, action_root.join("configure")
+      autoload :GrowGuestDisk, action_root.join("grow_guest_disk")
       autoload :ConfigureGuestNetworks, action_root.join("configure_guest_networks")
       autoload :PrepareNetworks, action_root.join("prepare_networks")
       autoload :Create, action_root.join("create")

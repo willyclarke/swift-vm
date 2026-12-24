@@ -39,6 +39,12 @@ module VagrantPlugins
         Cap::ConfigureNetworks
       end
 
+      # For every Linux guest: it only needs util-linux and the file system's tools.
+      guest_capability(:linux, :grow_root_filesystem) do
+        require_relative "cap/grow_root_filesystem"
+        Cap::GrowRootFilesystem
+      end
+
       def self.init!
         return if defined?(@_init)
         I18n.load_path << File.expand_path("../../../locales/en.yml", __FILE__)
