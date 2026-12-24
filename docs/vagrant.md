@@ -72,6 +72,35 @@ only uses disk space for what it changes.
 Supported commands: `up`, `halt`, `reload`, `destroy`, `provision`,
 `ssh`, `ssh-config`, `status`.
 
+## Provider options
+
+All options of the provider block (`config.vm.provider "swiftvm" do |v| … end`).
+Every one is optional.
+"The box's value" is what the box's `Config.json` says;
+for a box built as described below that is 2 CPUs, 2 GB of memory,
+a 16 GB disk and `automatic` disk sync.
+Changes to the first four apply at `vagrant up` and `vagrant reload`.
+
+| Option | Valid values | Default | Meaning |
+| --- | --- | --- | --- |
+| `v.cpus` | Whole number, 1 to the number of CPU cores of the Mac | The box's value | Number of virtual CPUs. |
+| `v.memory_gb` | Whole number of GB, 1 to what the Mac allows (about its installed memory) | The box's value | Memory of the VM. |
+| `v.disk_gb` | Whole number of GB, from the current disk size to 4096 | The box's value | Disk size. Only grows; see [Disk size](#disk-size). |
+| `v.disk_sync` | `"automatic"`, `"fsync"`, `"none"` | The box's value | How writes reach the disk image; see below. |
+| `v.cli` | A command name on `PATH`, or a path | `"swiftvm"` | The `swiftvm` tool to use. |
+| `v.ip_timeout` | Number of seconds, above 0 | `120` | How long `vagrant up` waits for the VM's address on the NAT network. |
+
+The values of `v.disk_sync`:
+
+| Value | Meaning |
+| --- | --- |
+| `"automatic"` | Flushes the Mac's disk cache on every write. Safest, slowest for disk-heavy work. |
+| `"fsync"` | A lighter sync. Noticeably faster for builds and package installs; small risk of data loss if the Mac crashes or loses power. |
+| `"none"` | No synchronization. Fastest, but a crash of the Mac or a killed VM can corrupt the disk image. |
+
+The options of `private_network` are in the table under [Private
+networks](#private-networks).
+
 ## Disk size
 
 A machine's disk has the size of the box's disk (16 GB for a box built as
@@ -168,13 +197,16 @@ The plugin adds the NIC before boot and sets the address in the guest once SSH
 is up.
 `vagrant reload` applies changes; MAC addresses and addresses are kept.
 
-| Option | Meaning |
-| --- | --- |
-| `ip: "172.16.22.1"` | Static address. |
-| `netmask: "255.255.255.0"` | Netmask, as a mask or a prefix length; default /24. |
-| `type: "dhcp"` | Let the Mac hand out the address instead of `ip`. |
-| `swiftvm__network: "bench"` | Name of the network to join. |
-| `auto_config: false` | Add the NIC but leave the guest's configuration alone. |
+All options of `private_network`.
+Either `ip` or `type: "dhcp"` is required:
+
+| Option | Valid values | Default | Meaning |
+| --- | --- | --- | --- |
+| `ip:` | An IPv4 address, for example `"172.16.22.1"` | None | Static address of the machine. Not the subnet's last address, which is the Mac's. |
+| `netmask:` | A mask (`"255.255.255.0"`) or a prefix length (`24`), from /8 to /29 | `24` | Size of the subnet. Used with `ip`. |
+| `type:` | `"dhcp"` | Static (with `ip`) | Let the Mac hand out the address; use it instead of `ip`. |
+| `swiftvm__network:` | A name of lowercase letters, digits and `-`, at most 40 characters | `vagrant-<hash>` | Name of the network to join. |
+| `auto_config:` | `true`, `false` | `true` | With `false` the NIC is added but the guest's configuration is left alone. |
 
 Without `swiftvm__network`, machines in one project that are on the same subnet
 share a network, named `vagrant-<hash>` after the project directory and the
