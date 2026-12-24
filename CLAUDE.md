@@ -51,9 +51,10 @@ make plugin                               # gem build + vagrant plugin install
 make box BUNDLE="<stopped, sealed bundle>"  # build/void-arm64.box
 ```
 
-The app requires a **Developer Team ID** set in Signing & Capabilities to
-satisfy the `com.apple.security.virtualization` entitlement.
-Without a signed team, the VM will fail to start at runtime.
+The project signs the app to run locally (ad hoc, no team),
+which satisfies the `com.apple.security.virtualization` entitlement:
+no Apple Developer account is needed to build and run.
+A Developer ID certificate is only needed for `make notarize`.
 
 ## Required Entitlement
 

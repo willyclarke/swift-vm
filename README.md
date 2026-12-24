@@ -13,8 +13,11 @@ and a [Vagrant](https://developer.hashicorp.com/vagrant) provider built on it.
 - Apple silicon or Intel Mac
 - Xcode 26 or later (the full app, not only the Command Line Tools):
   the code uses the macOS 26 SDK
-- Apple Developer account (for the `com.apple.security.virtualization`
-  entitlement)
+- No Apple Developer account is needed to build and run:
+  the project signs the app to run locally (ad hoc),
+  which is enough for the `com.apple.security.virtualization` entitlement.
+  A paid Apple Developer Program membership is only needed to distribute a
+  notarized app to other Macs, or to request the bridged networking entitlement.
 
 ## Setting up Xcode
 
@@ -59,11 +62,13 @@ follow these steps:
 ## Building and running the app
 
 1. Open `SwiftVM.xcodeproj` in Xcode.
-2. In the project settings, under **Signing & Capabilities**, set your **Team**.
-3. Change the **Bundle Identifier** from `com.example.SwiftVM` to something
-   unique to you (for example `com.yourname.SwiftVM`).
-   It must match your Apple Developer account.
-4. Press **⌘R** to build and run.
+2. Press **⌘R** to build and run.
+
+The project is set to **Sign to Run Locally**, so no team is needed.
+To sign with your own Apple Developer team instead (for distribution),
+set your **Team** under **Signing & Capabilities** in the project settings and
+change the **Bundle Identifier** from `no.sb21.SwiftVM` to one of your own
+(for example `com.yourname.SwiftVM`).
 
 Click **New…** to choose a name and location for a VM bundle, set CPUs,
 memory and disk size, then **Install VM…** to pick an ISO and install the guest.
