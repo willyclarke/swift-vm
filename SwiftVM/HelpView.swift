@@ -74,9 +74,16 @@ struct HelpView: View {
 
     // MARK: - Row builder
 
+    /// Label of a row that shows a drawing.
+    private static let diagramRow = "#diagram"
+
     @ViewBuilder
     private func rowView(_ row: (String, String), index: Int) -> some View {
-        if row.0 == "!" {
+        if row.0 == Self.diagramRow {
+            // A drawing instead of text; the second element names it.
+            PrivateNetworkDiagram()
+                .background(index % 2 == 0 ? Color.clear : Color.primary.opacity(0.03))
+        } else if row.0 == "!" {
             calloutRow(row.1)
         } else if row.0.isEmpty {
             codeRow(row.1)
@@ -230,6 +237,7 @@ struct HelpView: View {
                     ("The Mac",       "On macOS 26 the Mac is on each network too. `swiftvm network list` shows the networks that are up, and the Mac's address is `host` in `~/Library/Application Support/SwiftVM/networks/<name>/network.json`. To choose the subnet, set it from the command line; the Mac then takes its last address (`172.16.22.254`):"),
                     ("",              "`swiftvm configure <bundle> --network bench,subnet=172.16.22.0/24`"),
                     ("How it works",  "On macOS 26 each network is a vmnet host-mode network, kept alive by a small owner process (`swiftvm network serve`, started on demand from the copy of `swiftvm` inside the app). On macOS 14 and 15 each NIC is a `VZFileHandleNetworkDeviceAttachment` on an in-process hub that floods frames to the other VMs."),
+                    (Self.diagramRow, "private-network"),
                 ]
             ),
             HelpTopic(
