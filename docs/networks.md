@@ -88,8 +88,28 @@ The settings are stored in the bundle's `Config.json` under `networks`.
 ## Addresses
 
 Without `dhcp`, guests configure their own addresses, as in the quick start.
-A static address stays on a NIC until the guest reboots unless the guest's
-network configuration makes it permanent.
+`ip addr add` works in every Linux guest,
+but the address is gone after a reboot.
+Making it permanent is done in the guest's own network configuration,
+which differs between distributions (dhcpcd on Void Linux,
+netplan on Ubuntu, NetworkManager on many desktops).
+On Void Linux, add the NIC to `/etc/dhcpcd.conf` and restart the service:
+
+```bash
+sudo tee -a /etc/dhcpcd.conf <<'EOF'
+
+interface eth1
+static ip_address=172.16.22.1/24
+nogateway
+EOF
+sudo sv restart dhcpcd
+```
+
+The way that is the same in every guest is `dhcp`:
+with it the Mac hands out the addresses and the guest's DHCP client configures
+the NIC, with nothing to set up in the guest.
+The addresses are then not fixed, so use it when you do not need to know them in
+advance.
 
 The Mac is on every private network too, so guests can reach services on it.
 With a chosen subnet the Mac takes the last usable address (`172.16.22.254` in
@@ -156,7 +176,16 @@ The Mac is not on the network.
   and that the guests' firewalls allow the traffic.
 - **A guest has a 169.254 address on the NIC.**
   Its DHCP client found no server and fell back to a link-local address.
-  Set a static address, or turn `dhcp` on for the network.
+  This is harmless, and it also shows up next to an address set by hand:
+
+  ```text
+  eth1    UP    169.254.181.172/16 172.16.22.69/24 fe80::3cf6:9711:a1a0:ba10/64
+  ```
+
+  The static address works.
+  To get rid of the 169.254 address,
+  make the static address permanent in the guest's network configuration (see
+  [Addresses](#addresses)), or turn `dhcp` on for the network.
 - **Settings did not change.**
   `subnet` and `dhcp` apply when the network comes up.
   Stop all VMs on it (or run `swiftvm network stop <name>`) and start them
