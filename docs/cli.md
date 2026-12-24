@@ -28,7 +28,7 @@ Bundles are always given as paths, absolute or relative.
 | `swiftvm status <bundle>` | Print `running`, `stopped` or `not_created`. Always exits 0. |
 | `swiftvm ip <bundle> [--wait S]` | Print the VM's NAT address; with `--wait`, poll until it has one. |
 | `swiftvm create <source> <bundle>` | Clone a bundle or an unpacked box into a new bundle. |
-| `swiftvm configure <bundle> [options]` | Change `--cpus N`, `--memory-gb N`, `--disk-sync automatic\|fsync\|none` or the private networks (`--network`, `--no-network`, `--no-networks`). |
+| `swiftvm configure <bundle> [options]` | Change `--cpus N`, `--memory-gb N`, `--disk-gb N`, `--disk-sync automatic\|fsync\|none` or the private networks (`--network`, `--no-network`, `--no-networks`). |
 | `swiftvm destroy <bundle>` | Delete a stopped bundle. |
 | `swiftvm network list` | List private networks that are up: name, subnet, `used` or `idle`, owner pid (tab-separated). |
 | `swiftvm network status <name>` | Print `up` or `down`. |
@@ -89,6 +89,21 @@ hostname) is part of the disk; regenerate it as described in the app's Howto
 `configure` changes only the options you give and keeps the rest of
 `Config.json`.
 Changes take effect at the next start.
+
+`--disk-gb N` grows the disk to N GB.
+The VM must be stopped (exit code 4 otherwise),
+and the disk is never made smaller, because that would cut off data at its end.
+The image is sparse, so a larger disk takes no space on the Mac until the guest
+uses it.
+The guest does not use the new space by itself:
+grow the partition and the file system in the guest.
+On Void Linux with the root file system (ext4) on the last partition, `vda2`:
+
+```bash
+echo ", +" | sudo sfdisk -N 2 --force /dev/vda   # grow partition 2 to the end of the disk
+sudo partx -u /dev/vda                           # tell the kernel
+sudo resize2fs /dev/vda2                         # grow the file system, online
+```
 
 `destroy` refuses a running bundle and any path without a `Disk.img`,
 so a mistyped path cannot delete an unrelated directory.

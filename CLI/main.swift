@@ -14,8 +14,10 @@ let usage = """
       create <source-dir> <bundle>          Clone a box directory or bundle into a new bundle
                                             with a fresh machine identity
       configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync automatic|fsync|none]
-                [--network NAME[,mac=MAC][,subnet=CIDR][,dhcp]]... [--no-network NAME]...
+                [--disk-gb N] [--network NAME[,mac=MAC][,subnet=CIDR][,dhcp]]... [--no-network NAME]...
                 [--no-networks]             Change settings; unspecified ones are kept.
+                                            --disk-gb grows the disk of a stopped VM (never
+                                            shrinks it); grow the file system in the guest
                                             --network adds a NIC on a private network (eth1,
                                             eth2, ... in the guest) or updates the one on NAME
       destroy <bundle>                      Delete a stopped bundle

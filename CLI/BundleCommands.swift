@@ -40,7 +40,7 @@ enum BundleCommands {
     /// `swiftvm configure <bundle> [--cpus N] [--memory-gb N] [--disk-sync MODE]
     /// [--network NAME[,mac=MAC][,subnet=CIDR][,dhcp[=on|off]]]... [--no-network NAME]... [--no-networks]`
     static func configure(_ args: [String]) throws {
-        let parsed = try parseArgs(args, valueOptions: ["cpus", "memory-gb", "disk-sync"],
+        let parsed = try parseArgs(args, valueOptions: ["cpus", "memory-gb", "disk-sync", "disk-gb"],
                                    listOptions: ["network", "no-network"], flagOptions: ["no-networks"])
         let bundle = try parsed.bundle()
         try bundle.requireCreated()
@@ -69,6 +69,13 @@ enum BundleCommands {
             }
             config.diskSyncMode = mode
         }
+        var newDiskGB: Int?
+        if let raw = parsed.values["disk-gb"] {
+            guard let gb = Int(raw), (1...maxDiskGB).contains(gb) else {
+                throw CLIError.usage("--disk-gb must be a whole number from 1 to \(maxDiskGB), got \"\(raw)\"")
+            }
+            newDiskGB = gb
+        }
         // Removals first, so one command can replace the attachments.
         if parsed.flags.contains("no-networks") {
             config.networks.removeAll()
@@ -81,6 +88,11 @@ enum BundleCommands {
             try applyNetwork(spec, to: &config)
         }
 
+        // Last of the checks, first of the changes: a refused resize changes nothing.
+        if let newDiskGB {
+            try growDisk(of: bundle, toGB: newDiskGB)
+            config.diskSizeGB = newDiskGB
+        }
         do {
             try bundle.saveConfig(config)
         } catch {
@@ -88,6 +100,44 @@ enum BundleCommands {
         }
         if bundle.isRunLocked {
             logError("\(bundle.url.path) is running; the new settings take effect at the next start")
+        }
+    }
+
+    private static let maxDiskGB = 4_096
+
+    /// Grow `Disk.img` to `gb` GiB. The image is sparse, so this takes no space until
+    /// the guest uses it; the guest still has to grow its partition and file system.
+    /// Never shrinks: that would cut off whatever the guest keeps at the end of the disk.
+    private static func growDisk(of bundle: VMBundle, toGB gb: Int) throws {
+        // The VM must not run meanwhile: it has the image open at its old size.
+        let lock: BundleRunLock?
+        do {
+            lock = try bundle.acquireRunLock()
+        } catch {
+            throw CLIError.failure("cannot lock \(bundle.url.path): \(error.localizedDescription)")
+        }
+        guard let lock else {
+            throw CLIError.wrongState("\(bundle.url.path) is running; stop it before changing the disk size")
+        }
+        try withExtendedLifetime(lock) {
+            let path = bundle.diskImageURL.path
+            let gib: UInt64 = 1_024 * 1_024 * 1_024
+            let wanted = UInt64(gb) * gib
+            guard let current = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? UInt64 else {
+                throw CLIError.failure("cannot read the size of \(path)")
+            }
+            if wanted == current { return }
+            guard wanted > current else {
+                let now = current % gib == 0 ? "\(current / gib) GB" : "\(current) bytes"
+                throw CLIError.failure("the disk is \(now); --disk-gb can only grow it, not shrink it to \(gb) GB")
+            }
+            do {
+                let handle = try FileHandle(forWritingTo: bundle.diskImageURL)
+                defer { try? handle.close() }
+                try handle.truncate(atOffset: wanted)
+            } catch {
+                throw CLIError.failure("could not resize \(path): \(error.localizedDescription)")
+            }
         }
     }
 

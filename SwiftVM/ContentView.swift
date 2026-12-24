@@ -142,7 +142,8 @@ struct ContentView: View {
                     .pickerStyle(.menu)
                     .fixedSize()
                     Picker("Disk", selection: $manager.vmConfig.diskSizeGB) {
-                        ForEach(VMConfig.diskSizeOptions, id: \.self) { gb in
+                        // A disk grown with `swiftvm configure --disk-gb` can have any size.
+                        ForEach(Set(VMConfig.diskSizeOptions).union([manager.vmConfig.diskSizeGB]).sorted(), id: \.self) { gb in
                             Text("\(gb) GB").tag(gb)
                         }
                     }
