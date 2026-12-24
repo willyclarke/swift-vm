@@ -71,8 +71,18 @@ struct IPv4Subnet: Equatable, CustomStringConvertible {
     ///
     /// Call it before a network is created, not when joining one that is up:
     /// by then the Mac is on the subnet through the network's own bridge.
-    func checkFreeForPrivateNetwork() throws {
+    ///
+    /// With a `store`, a clash with another private network that is up is reported
+    /// by that network's name instead of its bridge interface.
+    func checkFreeForPrivateNetwork(store: NetworkStore? = nil) throws {
         try checkNotNAT()
+        for name in store?.names() ?? [] where store?.isUp(name) == true {
+            guard let text = store?.info(name)?.subnet, let used = try? IPv4Subnet(cidr: text),
+                  overlaps(used) else { continue }
+            throw PrivateNetworkError("subnet \(self) overlaps \(used), the subnet of private network "
+                                      + "\"\(name)\", which is up; join that network by its name, "
+                                      + "choose another subnet, or stop the VMs on \"\(name)\" first")
+        }
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return }
         defer { freeifaddrs(list) }
@@ -465,7 +475,7 @@ final class PrivateNetworkClient {
                 // Racing clients both spawn; the loser's owner finds the lock taken and exits.
                 if Date().timeIntervalSince(lastSpawn) >= 1 {
                     // The owner checks this too, but its message would only reach its log.
-                    try settings.subnet?.checkFreeForPrivateNetwork()
+                    try settings.subnet?.checkFreeForPrivateNetwork(store: store)
                     try spawnOwner(name: name, settings: settings)
                     lastSpawn = Date()
                 }

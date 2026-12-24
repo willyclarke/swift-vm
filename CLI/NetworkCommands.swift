@@ -39,7 +39,7 @@ enum NetworkCommands {
         }
         // Leftovers of an owner that was killed: clients must never attach to them.
         store.removeNetworkFiles(name)
-        try settings.subnet?.checkFreeForPrivateNetwork()
+        try settings.subnet?.checkFreeForPrivateNetwork(store: store)
 
         let (network, host) = try VmnetNetwork.create(settings: settings)
         let subnet = VmnetNetwork.subnet(of: network)
