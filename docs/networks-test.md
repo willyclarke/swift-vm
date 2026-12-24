@@ -112,9 +112,30 @@ swiftvm destroy /tmp/gw.bundle && swiftvm destroy /tmp/dev.bundle
 
 ## 5. Vagrant
 
-In an empty directory,
-save the two-machine Vagrantfile from
-[vagrant.md](vagrant.md#private-networks), then:
+Vagrant makes its own machines from the `void-arm64` box;
+it does not use the bundles from step 3.
+Make an empty directory with a `Vagrantfile` for two machines:
+
+```bash
+mkdir ~/swiftvm-nettest && cd ~/swiftvm-nettest
+cat > Vagrantfile <<'EOF'
+Vagrant.configure("2") do |config|
+  config.vm.box = "void-arm64"
+
+  config.vm.define "gw" do |m|
+    m.vm.hostname = "gw"
+    m.vm.network "private_network", ip: "172.16.22.1"
+  end
+
+  config.vm.define "dev" do |m|
+    m.vm.hostname = "dev"
+    m.vm.network "private_network", ip: "172.16.22.71"
+  end
+end
+EOF
+```
+
+Then, in that directory:
 
 ```bash
 vagrant validate
@@ -133,6 +154,7 @@ Errors and cleanup:
   Change it back.
 - Run `vagrant destroy -f` and wait 15 seconds.
   `swiftvm network list` must print nothing.
+  Then remove the directory.
 
 ## 6. Cases not covered above
 
