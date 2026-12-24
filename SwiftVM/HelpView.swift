@@ -244,7 +244,7 @@ struct HelpView: View {
                     ("Stop",          "Asks the guest to shut down (ACPI power button) and powers off after 60 s; add `--force` to power off at once:"),
                     ("",              "`swiftvm stop ~/Swift-VMs/Void.bundle`"),
                     ("Foreground",    "`swiftvm run <bundle>` runs until the guest stops. **Ctrl+C** asks the guest to shut down; press it again to power off. `./scripts/void-linux/run.sh [name]` does this for `~/<name>.bundle`."),
-                    ("More",          "`status`, `create` (clone with a fresh identity), `configure` (CPU, memory, disk sync, a larger disk with `--disk-gb`, private networks) and `destroy`. Run `swiftvm help` for details."),
+                    ("More",          "`list` (known bundles and whether they run), `status`, `create` (clone with a fresh identity), `configure` (CPU, memory, disk sync, a larger disk with `--disk-gb`, private networks) and `destroy`. Run `swiftvm help` for details."),
                     ("Stable IP",     "The MAC address is fixed per bundle, so the VM gets the same DHCP lease each boot. `swiftvm ip` finds it in the Mac's DHCP leases."),
                     ("Console",       "No display, audio or clipboard sharing. The guest's serial console goes to `console.log` in the bundle when the guest kernel has `console=hvc0`."),
                     ("!",             "A bundle runs in one place at a time: the app refuses to start a bundle the CLI is running, and the CLI refuses one the app is running."),

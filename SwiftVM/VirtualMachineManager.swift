@@ -59,6 +59,10 @@ final class VirtualMachineManager: NSObject, ObservableObject, VZVirtualMachineD
     // MARK: - Bookmark helpers
 
     private static func saveBookmark(for url: URL) {
+        // Every bundle the app uses becomes known to `swiftvm list`.
+        if FileManager.default.fileExists(atPath: VMBundle(url: url).diskImageURL.path) {
+            BundleRegistry().record(url)
+        }
         guard let data = try? url.bookmarkData(
             options: [], includingResourceValuesForKeys: nil, relativeTo: nil
         ) else { return }

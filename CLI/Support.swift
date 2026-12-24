@@ -145,5 +145,7 @@ extension VMBundle {
 
     func requireCreated() throws {
         guard isCreated else { throw CLIError.failure("no VM bundle at \(url.path)") }
+        // Every command that works on a bundle makes it known to `swiftvm list`.
+        BundleRegistry().record(url)
     }
 }

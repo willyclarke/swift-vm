@@ -26,6 +26,10 @@ let usage = """
       stop <bundle> [--timeout S] [--force] Shut the guest down, powering off after the
                                             timeout (default 60 s); --force powers off at once
       status <bundle>                       Print running, stopped or not_created
+      list [directory...]                   List known VM bundles: path, then running or
+                                            stopped (tab-separated). Known are bundles that
+                                            the app or swiftvm has used, and those in the
+                                            directories (default: ~ and ~/Swift-VMs)
       ip <bundle> [--wait S]                Print the VM's NAT IP address
       network serve <name> [--subnet CIDR] [--dhcp]
                                             Serve a private network until it is unused
@@ -54,6 +58,7 @@ func runMain() throws {
     case "start": try ControlCommands.start(args)
     case "stop": try ControlCommands.stop(args)
     case "status": try ControlCommands.status(args)
+    case "list": try ListCommand.main(args)
     case "ip": try IPCommand.main(args)
     case "network": try NetworkCommands.main(args)
     case "version", "--version":

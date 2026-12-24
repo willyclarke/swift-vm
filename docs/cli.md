@@ -26,6 +26,7 @@ Bundles are always given as paths, absolute or relative.
 | `swiftvm start <bundle> [--timeout S]` | Start in the background and return once the VM is running (default timeout 30 s). |
 | `swiftvm stop <bundle> [--timeout S] [--force]` | Shut the guest down, powering off after the timeout (default 60 s). |
 | `swiftvm status <bundle>` | Print `running`, `stopped` or `not_created`. Always exits 0. |
+| `swiftvm list [directory...]` | List known VM bundles: path, then `running` or `stopped` (tab-separated). |
 | `swiftvm ip <bundle> [--wait S]` | Print the VM's NAT address; with `--wait`, poll until it has one. |
 | `swiftvm create <source> <bundle>` | Clone a bundle or an unpacked box into a new bundle. |
 | `swiftvm configure <bundle> [options]` | Change `--cpus N`, `--memory-gb N`, `--disk-gb N`, `--disk-sync automatic\|fsync\|none` or the private networks (`--network`, `--no-network`, `--no-networks`). |
@@ -46,6 +47,33 @@ swiftvm stop ~/Swift-VMs/Void.bundle
 `./scripts/void-linux/run.sh [name]` is a shortcut for
 `swiftvm run "$HOME/<name>.bundle"` (default `Linux VM`) that builds the CLI
 first if needed.
+
+## Finding bundles
+
+A bundle can be anywhere on disk, so `swiftvm list` works from a record of the
+bundles that the app or `swiftvm` has created or used,
+kept in `~/Library/Application Support/SwiftVM/bundles/`.
+Bundles that have been deleted or moved drop out of the list by themselves;
+a moved bundle is listed again once it has been used at its new place.
+
+```bash
+$ swiftvm list
+/Users/me/Swift-VMs/Ubuntu-24.04.bundle    stopped
+/Users/me/Swift-VMs/Void.bundle    running
+/Users/me/project/.vagrant/machines/default/swiftvm/vm.bundle    running
+```
+
+`list` also looks for bundles directly inside the directories you give,
+or inside your home directory and `~/Swift-VMs` when you give none,
+and remembers the ones it finds.
+So `swiftvm list /path/to/vms` picks up bundles that have not been used since
+this record was introduced.
+
+Each line is the path, a tab and the state, so paths with spaces stay intact:
+
+```bash
+swiftvm list | awk -F '\t' '$2 == "running" { print $1 }'
+```
 
 ## Exit codes and output
 

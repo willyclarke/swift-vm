@@ -180,7 +180,7 @@ from disk; no ISO needed.
 - **Code shared with the CLI.**
   `make cli` compiles `CLI/*.swift` together with `SwiftVM/VMBundle.swift`,
   `VMConfigurationBuilder.swift`, `ProfinetSwitch.swift`,
-  `DetachedProcess.swift` and `PrivateNetwork.swift`,
+  `DetachedProcess.swift`, `PrivateNetwork.swift` and `BundleRegistry.swift`,
   plus its own `build/cli/BuildInfo.swift`,
   regenerated with the current commit on every `make cli` (the app's tracked
   `SwiftVM/BuildInfo.swift` is left alone).
@@ -205,6 +205,13 @@ from disk; no ISO needed.
   4 wrong state.
   The Vagrant plugin depends on these and on `status` printing
   `running`/`stopped`/`not_created`.
+- **Known bundles.**
+  `BundleRegistry` records the path of every bundle the app or the CLI creates
+  or uses, one file per bundle in
+  `~/Library/Application Support/SwiftVM/bundles/` (`SWIFTVM_BUNDLES_DIR`
+  overrides it in tests).
+  `swiftvm list` reads it and drops entries whose bundle is gone.
+  It is best effort and must never stop a VM from running.
 - **NAT isolates guests.**
   VZ NAT adds each VM to `bridge100` as a `PRIVATE` member,
   so guests reach the Mac and the internet but not each other.

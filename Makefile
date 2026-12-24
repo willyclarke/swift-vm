@@ -23,6 +23,7 @@ CLI_BUILDINFO    := $(BUILD_DIR)/cli/BuildInfo.swift
 CLI_SOURCES      := $(wildcard CLI/*.swift) SwiftVM/VMBundle.swift \
                     SwiftVM/VMConfigurationBuilder.swift SwiftVM/ProfinetSwitch.swift \
                     SwiftVM/DetachedProcess.swift SwiftVM/PrivateNetwork.swift \
+                    SwiftVM/BundleRegistry.swift \
                     $(CLI_BUILDINFO)
 CLI_TARGET       := $(shell uname -m)-apple-macos14
 

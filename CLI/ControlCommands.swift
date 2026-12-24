@@ -10,6 +10,7 @@ enum ControlCommands {
         if !bundle.isCreated {
             print("not_created")
         } else {
+            BundleRegistry().record(bundle.url)
             print(bundle.isRunLocked ? "running" : "stopped")
         }
     }

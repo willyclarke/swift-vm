@@ -15,6 +15,7 @@
 		AA000000000000250000AABB /* ProfinetSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000160000AABB /* ProfinetSwitch.swift */; };
 		AA000000000000350000AABB /* DetachedProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000330000AABB /* DetachedProcess.swift */; };
 		AA000000000000360000AABB /* PrivateNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000340000AABB /* PrivateNetwork.swift */; };
+		AA000000000000390000AABB /* BundleRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000380000AABB /* BundleRegistry.swift */; };
 		AA000000000000260000AABB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000170000AABB /* Assets.xcassets */; };
 		AA000000000000270000AABB /* Virtualization.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA0000000000001A0000AABB /* Virtualization.framework */; };
 		AA0000000000002B0000AABB /* VMWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000001B0000AABB /* VMWindowController.swift */; };
@@ -34,6 +35,7 @@
 		AA000000000000160000AABB /* ProfinetSwitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfinetSwitch.swift; sourceTree = "<group>"; };
 		AA000000000000330000AABB /* DetachedProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetachedProcess.swift; sourceTree = "<group>"; };
 		AA000000000000340000AABB /* PrivateNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateNetwork.swift; sourceTree = "<group>"; };
+		AA000000000000380000AABB /* BundleRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleRegistry.swift; sourceTree = "<group>"; };
 		AA000000000000170000AABB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA000000000000180000AABB /* SwiftVM.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SwiftVM.entitlements; sourceTree = "<group>"; };
 		AA000000000000190000AABB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -77,6 +79,7 @@
 				AA000000000000160000AABB /* ProfinetSwitch.swift */,
 				AA000000000000330000AABB /* DetachedProcess.swift */,
 				AA000000000000340000AABB /* PrivateNetwork.swift */,
+				AA000000000000380000AABB /* BundleRegistry.swift */,
 				AA000000000000170000AABB /* Assets.xcassets */,
 				AA000000000000180000AABB /* SwiftVM.entitlements */,
 				AA000000000000190000AABB /* Info.plist */,
@@ -225,6 +228,7 @@
 				AA000000000000250000AABB /* ProfinetSwitch.swift in Sources */,
 				AA000000000000350000AABB /* DetachedProcess.swift in Sources */,
 				AA000000000000360000AABB /* PrivateNetwork.swift in Sources */,
+				AA000000000000390000AABB /* BundleRegistry.swift in Sources */,
 				AA0000000000002B0000AABB /* VMWindowController.swift in Sources */,
 				AA0000000000002C0000AABB /* HelpView.swift in Sources */,
 				AA0000000000002D0000AABB /* AboutView.swift in Sources */,

@@ -33,6 +33,7 @@ enum BundleCommands {
         } catch {
             throw CLIError.failure("could not create \(bundle.url.path): \(error.localizedDescription)")
         }
+        BundleRegistry().record(bundle.url)
     }
 
     // MARK: configure
@@ -241,5 +242,6 @@ enum BundleCommands {
         } catch {
             throw CLIError.failure("could not delete \(bundle.url.path): \(error.localizedDescription)")
         }
+        BundleRegistry().forget(bundle.url)
     }
 }
